@@ -177,7 +177,7 @@ than the Toffoli gate. In general, we can use this principle to create relative 
 with lower T-count than the normal versions, as we will seein~\secref{Pro}.
 
 \begin{figure}
-  \scalebox{0.8} {
+  \scalebox{0.7} {
     \input{fig-rtof}
   }
   \caption{A relative phase Toffoli gate}
@@ -200,7 +200,7 @@ T-count in decompositions such as in~\secref{sub-mct}.
     \scalebox{1.0} {
       \input{img/fig-clean-toff}
     }
-    \subcaption{Clean Ancilla Decomposition of MCT}
+    \subcaption{Clean Ancilla Decomposition of three-input MCT}
     \label{fig-clean-mct}
   \end{minipage}
   \begin{minipage}{\linewidth}
@@ -208,7 +208,7 @@ T-count in decompositions such as in~\secref{sub-mct}.
     \scalebox{1.0} {
       \input{img/fig-dirty-toff}
     }
-    \subcaption{Dirty Ancilla Decomposition of MCT}
+    \subcaption{Dirty Ancilla Decomposition of three-input MCT}
     \label{fig-dirty-mct}
   \end{minipage}
   \caption{MCT Decompositions}
@@ -235,3 +235,78 @@ demonstrate that in the quantum case, implementing such a dirty ancilla construc
 actually has almost the same cost as the clean ancilla deconstruction.
 
 
+\subsection{Clean MCT Decomposition Optimization}
+\label{sub-clean-mct}
+To decompose an MCT into Toffoli gates using \emph{clean ancilla}, or ancilla that are
+initialized to 0, we use the structure in~\figref{fig-clean-mct-decomp}. In this structure,
+we take the first two bits and use a Toffoli to AND them, storing the result into a clean
+ancilla. We take this ancilla, and another input bit, AND them together using another
+Toffoli gate and store the result in a different clean ancilla. We repeat this until all
+inputs are assigned to a Toffoli gate. We then \emph{uncompute}, or reverse the actions
+of the Toffoli gate on each of the ancilla by applying the same Toffoli gate again. This
+should return the ancilla bit to 0.
+
+The naive implementation of this, where each of the Toffoli gates uses the full T-count=7
+implementation from~\figref{fig-toff}, has a quantum implementation cost of $7 * 2 = 14$
+for each input, except for the first two, which are treated with the same Toffoli gates,
+and the last one, which is treated with one. This gives us a T-count of
+$14(n-1) - 7 = 14n - 21$
+
+Maslov~\cite{bib-maslov-rtof} proposed replacing the Toffoli gates with pairs of RTOFs,
+which have a T-count of 4, whose relative phases cancel. This brings down the T-count
+to $8n-17$. This is currently the best known T-count for this type of  deconstruction.
+
+\begin{figure*}[t]
+  \begin{minipage}{0.33\linewidth}
+    \scalebox{0.8} {
+      \input{img/fig-clean-mct}
+    }
+    \subcaption{Clean Ancilla Decomposition of n-input MCT}
+    \label{fig-clean-mct-decomp}
+  \end{minipage}
+  \hspace{1.5cm}
+  \begin{minipage}{0.66\linewidth}
+    \scalebox{0.8} {
+      \input{img/fig-dirty-mct}
+    }
+    \subcaption{Dirty Ancilla Decomposition of n-input MCT}
+    \label{fig-dirty-mct-decomp}
+  \end{minipage}
+\end{figure*}
+
+\subsection{Dirty MCT Implementation Optimization}
+\label{sub-dirty-mct}
+Decomposing MCT gates using \emph{dirty ancilla}, or ancilla with an unspecified value
+$a$ on them, is done using the structure in~\figref{fig-dirty-mct-decomp}. This adds extra
+Toffoli gates at the end in order to cancel out the value of the dirty ancilla from the
+final value. This means that this method takes $2n-2$ Toffoli gates. This gives a T-count
+of $14n-14$ given $(n-3)/2$ ancilla.
+
+Maslov~\cite{bib-maslov-rtof} proposes an optimization to this method by replacing the
+right Toffoli gates using appropriately picked RTOF, including four input RTOF RTOF4 and
+five input RTOF RTOF5. This gives a T-count of $16n$.
+
+Abdessaied et al~\cite{bib-abdessaied-mct} improve on this, albeit incidentally while
+optimizing for T-depth. They observe that the two Toffoli gates at the bottom can be
+decomposed and have their inner Hadamards cancel, meaning this gadget can be
+treated as a CNOT+T circuit and simplified according to CNOT+T simplification rules
+\cite{bib-amy-matroid}. This brings down the quantum cost to $12n + 12$. 
+
+Barenco et al~\cite{bib-barenco-elementary} also propose a recursive structure that
+allows the implementation of an MCT gate with only a single dirty ancilla. They obse
+
+Zindorf and Bose~\cite{bib-zindorf-mct}, similarly utilize the dirty ancilla construction
+to achieve a T-count of $16n$ using only a single dirty ancilla.
+
+\subsection{Relative Phase MCT Implementation Optimization}
+\label{sub-rp-mct}
+
+Generalizing the relative phase Toffoli gate, the \emph{relative phase MCT} is a form of
+the MCT gate implemented up to a relative phase (the specific relative phase is left free
+to manipulate). Amy and Ross~\cite{bib-amy-phase-state} proposed a relative phase MCT
+implementation that achieves a linear cost for the single ancilla case that Barenco et al
+proposed from~\cite{bib-barenco-elementary}. To get here, we observe in~\figref{fig-dirt-mct-org}
+that the dirty ancilla decomposition can be split into compute and uncompute gadgets. Notice that
+the compute gadget has a relative phase of $\ket{x_0 \cdot x_1 \oplus a}$. Amy and Ross propose
+using Hadamard gates on the ancilla to rotate the additional value to be uncomputed into the
+phase space. This gives us 

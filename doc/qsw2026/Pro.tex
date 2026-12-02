@@ -58,35 +58,36 @@ This causes some cancellations, and we are left with:
   \end{aligned}
 \end{equation}
 
-Observe that the first line in\eqnref{eq-toff-simp} contains only terms that have no dependence on $f$.
-That means we can bring them out from the summation to create a relative phase version of the compute
-gadget, which we depict in~\figref{fig-dirty-gadget-rp}. This means that we can implement the compute
-gadget with the same T-count as a relative phase Toffoli gate. We can similarly formulate an uncompute
-gadget that is this gadget's conjugate, in order to uncompute the value for the same cost. This implies
-that any intermediate computation using dirty ancilla can be performed with the same cost as a relative
-phase Toffoli gate. 
+Observe that the first line in\eqnref{eq-toff-simp} contains only terms that have no
+dependence on $f$. That means we can bring them out from the summation to create a relative
+phase version of the compute gadget, which we depict in~\figref{fig-dirty-gadget-rp}. This
+implies that we can implement the compute gadget with the same T-count as a relative phase
+Toffoli gate (four). The compute gadget maps the ancilla qubit from a value of $a$ to
+$a ^ F$ where $F$ is the action of the chain of AND gadgets up until that point. 
 
-The output node will have to implement all 8 terms in~\eqnref{eq-toff-simp}. This means that the T-count of
-implementing the output node gadget is 8, so that the difference in T-count between the clean ancilla and
-the dirty ancilla decompositions is dependent on the number of these output nodes, which is the number of
-output bits of the Boolean function $m$. This means that for an MCT gate, the difference between clean
-ancilla and dirty ancilla is 1 T-gate. We can implement these as two RTOF gates.
-\begin{figure}
-  \scalebox{0.9} {
-    \input{fig-prop-and}
-  }
-  \caption{Gadget for one of A or B is a primary input}
-  \label{fig-prop-and}
-\end{figure}
-\begin{figure}
-  \scalebox{1.0} {
-    \input{fig-rtof}
-  }\\\hline
-  \caption{Gadget for when both A and B are primary inputs}
-  \label{fig-prop-rtof}
-\end{figure}
+Taking inspiration from~\cite{bib-zindorf-mct}, we apply Hadamard gates to either side of
+the ancilla to rotate this value on the dirty ancilla, to the phase as a relative phase. We
+can see its action using~\eqref{eq-mct-relative-phase}.
 
-\begin{figure}
+\begin{align}
+  \label{eq-mct-relative-phase}    
+  &\ket{a} \overset{H}{\mapsto} \sum_{i \in \{0,1\}} (-1)^{a \cdot i} \ket{i}
+  \overset{MCZ}{\mapsto} \sum_{i \in \{0,1\}} (-1)^{a \cdot i} \ket{i \oplus F} \\\nonumber
+  & j = i \oplus F \\\nonumber
+  &\sum_{j \in \{0,1\}} (-1)^{a \cdot j \oplus F} \ket{j} = 
+  \sum_{j \in \{0,1\}} (-1)^{a \cdot j \oplus a \cdot F} \ket{j}\\\nonumber
+  &(-1)^{a \cdot F} \sum_{j \in \{0,1\}} (-1)^{a \cdot j} \ket{j}
+  \overset{H}{\mapsto} (-1)^{a \cdot F} \ket{a}
+\end{align}
+
+This creates a version of the relative phase MCT that, given a sufficient number of dirty
+ancilla ($n-2$), implements the MCT up to relative phase and is self-inverse. We call this
+structure the MCT$_{rpd}$. Key to its construction, is that it leaves the original value of the
+dirty ancilla because the Hadamard shifts the calculation on the state up to the phase.
+The original value of of the ancilla is thus available to use for any downstream
+calculations even before the MCT gadget is uncomputed.
+
+\begin{figure}[t]
   \scalebox{0.6} {
     \input{fig-prop-and}
   }
@@ -94,24 +95,55 @@ ancilla and dirty ancilla is 1 T-gate. We can implement these as two RTOF gates.
   \label{fig-dirty-gadget-rp}
 \end{figure}
 
-\subsection{Optimizing }
+\begin{figure}[t]
+  \scalebox{0.6} {
+    \input{fig-prop2-and}
+  }
+  \caption{The $MCT_{rp1}$}
+  \label{fig-dirty-gadget-rp-anc}
+\end{figure}
 
-This allows us to create a a quantum circuit based off the gadgets in~\tabref{fig-gadgets}. This is depicted
-in~\figref{fig-mct-gadgets}. 
+The T-count of the MCT$_{rpd}$ is calculated as follows: the first set of inputs is
+calculated using an RTOF, which uses 4 T-gates. The rest of them use the gadget
+in~\figref{fig-dirty-gadget-rp}, which means we add 4 T-gates with every successive input.
+This gives us a T-count of $4n-4$. This beats both the clean ancilla count
+from~\secref{sub-clean-mct} and the dirty ancilla count from~\secref{sub-dirty-mct}. We
+can then use the MCT$_{rpd}$ in our next construction to achieve better T-count for the
+single ancilla case.
+
+\subsection{Single Ancilla MCT Decompositions}
+\label{sub-single-anc-mct}
+We start from the dirty ancilla construction in~\figref{fig-dirty-mct} and take as
+inspiration the dirty ancilla construction from Zindorf et al~\cite{bib-zindorf-mct}. In
+this construction, each of the four MCT gates use dirty ancilla to decompose themselves.
+The dirty ancilla we use will be the input qubits that the MCT gadget is not using as
+inputs. To do this, the input qubits are divided in two, and the half that each of the
+MCT gagets don't use are used as dirty ancilla. Just like in~\cite{bib-zindorf-mct}, we can
+implement each of the $g_0,g_1,g_2,g_3$ as our MCT gadgets. Placing them in pairs like this
+eliminates their relative phase, allowing for a full, relative-phase free implementation.
 
 \begin{figure}[t]
   \centering
   \scalebox{1.0} {
     \input{fig-prop-and-ex}
   }
-  \caption{Synthesis of~\figref{fig-mct-xag} using dirty ancilla gadgets}
+  \caption{Synthesis dirty ancilla AND gadget chain}
   \label{fig-mct-gadgets}
 \end{figure}
 
-This construction is remarkably similar to the ``V-chain'' that is created when the clean ancilla 
-decomposition is used, such as in~\figref{fig-clean-mct}. This demonstrates that the difference in
-cost between a dirty ancilla decomposition and a clean ancilla decomposition is the cost of the
-final $\wedge$ gadget, which uses one more T-gate than the Toffoli gate that the clean ancilla
-decomposition uses.
 
-\subsection{Dirty Ancilla-like MCT Decomposition}
+\begin{figure}[t]
+  \centering
+  \scalebox{0.9} {
+    \input{img/fig-phase-dirty}
+  }
+  \caption{Dirty Ancilla like construction}
+  \label{fig-phase-dirty}
+\end{figure}
+
+We calculate the T-count for this structure as follows: each of the MCT-gadgets are
+$n/2$ bits wide. That means their cost is $4 * n/2 = 2n$. Multiplied over 4, gives us
+a T-count of $8n$. This is almost equal to the best case cost of the clean ancilla case
+in DCTODO. This is better than the best known count for a single ancilla in DCTODO by a
+factor of two.
+
