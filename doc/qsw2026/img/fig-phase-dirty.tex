@@ -1,0 +1,12 @@
+\begin{quantikz}[row sep=0.5em, column sep=0.5em]
+  \setwiretype{n}              &     &          &     &                 &                 &&                 & \push{g_0}              & \push{g_1}              & \push{g_2}              & \push{g_3}              &     &                      \\  
+  \lstick{\ket{x_{a0}}}        & \qw & \ctrl{1} & \qw & \setwiretype{n} & \setwiretype{n} && \setwiretype{q} & \targX{}                & \ctrl{5}                & \targX{}                & \ctrl{5}                & \qw & \rstick{\ket{x_{a0}}} \\
+  \lstick{\ket{x_{a1}}}        & \qw & \ctrl{1} & \qw & \setwiretype{n} & \setwiretype{n} && \setwiretype{q} & \targX{}                & \ctrl{5}                & \targX{}                & \ctrl{5}                & \qw & \rstick{\ket{x_{a1}}} \\
+  \setwiretype{n}\push{\vdots} & \qw & \ctrl{2} & \qw & \setwiretype{n} & \push{\vdots}   && \setwiretype{q} & \push{\vdots}           & \push{\vdots}           & \push{\vdots}           & \push{\vdots}           & \qw & \push{\vdots} \\
+  \lstick{\ket{x_{b0}}}        & \qw & \ctrl{2} & \qw & \setwiretype{n} & \push{=}        && \setwiretype{q} & \ctrl{4}                & \targX{}                & \ctrl{4}                & \targX{}                & \qw & \rstick{\ket{x_{b0}}} \\
+  \lstick{\ket{x_{b1}}}        & \qw & \ctrl{2} & \qw & \setwiretype{n} &                 && \setwiretype{q} & \ctrl{-4}               & \targX{}                & \ctrl{-4}               & \targX{}                & \qw & \rstick{\ket{x_{b1}}} \\  
+  \push{\vdots}                & \qw & \ctrl{2} & \qw & \setwiretype{n} & \push{\vdots}   && \setwiretype{q} & \push{\vdots}           & \push{\vdots}           & \push{\vdots}           & \push{\vdots}           & \qw & \push{\vdots} \\
+  \lstick{a}                   & \qw & \qw      & \qw & \setwiretype{n} & \setwiretype{n} && \setwiretype{q} & \ctrl{1}                & \targ[style={double}]{} & \ctrl{1}                & \targ[style={double}]{} &     & \rstick{a} \\  
+  \lstick{\ket{y}}             & \qw & \targ{}  & \qw & \setwiretype{n} & \setwiretype{n} && \setwiretype{q} & \targ[style={double}]{} & \qw                     & \targ[style={double}]{} & \qw                     & \qw & \rstick{\ket{x_{a0} \cdot x_{a1} \cdots \cdot x_{b0} \cdot x_{b1} \oplus y}}  \\
+\end{quantikz}                        
+
