@@ -42,7 +42,7 @@ BENCHMARK_NAMES = (
     "3_17_13", "4_49_16", "4gt10-v1_81", "4mod5-v1_22", "4mod7-v0_94",
     "alu-v0_26", "decod24-v0_38", "ham3_102", "ham7_104", "hwb4_52",
     "hwb5_55", "hwb6_58", "mini-alu_167", "mod5adder_127", "rd32-v0_66",
-    "rd53_138", "sym6_145", "majority_239", "mod8-10_177", "xor5_254",
+    "rd53_138", "sym6_145", "majority_239", "mod8-10_177",
 )
 
 
@@ -546,7 +546,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="*")
     ap.add_argument("--benchmark-suite", action="store_true",
-                    help="run the 20 selected RevLib benchmarks (clones on first use)")
+                    help="run the 19 selected RevLib benchmarks (clones on first use)")
     ap.add_argument("--benchmark-cache", type=Path, default=REPO_ROOT / "build" / "revlib-benchmarks",
                     help="location of the pinned benchmark mirror checkout")
     ap.add_argument("-o", "--outdir", default="out")

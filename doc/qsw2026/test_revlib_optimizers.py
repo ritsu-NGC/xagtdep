@@ -42,7 +42,7 @@ class BenchmarkSuiteTests(unittest.TestCase):
 
     def test_first_clone_and_offline_reuse(self):
         first = pipeline.benchmark_suite(self.cache)
-        self.assertEqual(len(first), 20)
+        self.assertEqual(len(first), 19)
         self.assertTrue((self.cache / "LICENSE").is_file())
         with patch.object(pipeline, "BENCHMARK_REPO", "/nonexistent"):
             self.assertEqual(first, pipeline.benchmark_suite(self.cache))

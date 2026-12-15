@@ -35,7 +35,7 @@ python doc/qsw2026/revlib_pipeline.py circuit.real \
   --methods fig9,fig12,iwz-exact --check -o results
 ```
 
-To run the 20 selected RevLib benchmarks:
+To run the 19 selected RevLib benchmarks:
 
 ```sh
 python doc/qsw2026/revlib_pipeline.py --benchmark-suite \
@@ -53,8 +53,8 @@ The benchmark files themselves are not checked into xagtdep.
 The suite covers `3_17_13`, `4_49_16`, `4gt10-v1_81`, `4mod5-v1_22`,
 `4mod7-v0_94`, `alu-v0_26`, `decod24-v0_38`, `ham3_102`, `ham7_104`,
 `hwb4_52`, `hwb5_55`, `hwb6_58`, `mini-alu_167`, `mod5adder_127`,
-`rd32-v0_66`, `rd53_138`, `sym6_145`, `majority_239`, `mod8-10_177`, and
-`xor5_254`. All wires, including RevLib constant inputs, are treated as unknown
+`rd32-v0_66`, `rd53_138`, `sym6_145`, `majority_239`, and `mod8-10_177`.
+All wires, including RevLib constant inputs, are treated as unknown
 inputs. Use explicit `.real` paths instead of `--benchmark-suite` for other
 benchmarks.
 
