@@ -3,26 +3,32 @@
 The pipeline uses [T-par](https://github.com/meamy/t-par) and
 [TOpt](https://github.com/Luke-Heyfron/TOpt) as external executables. Both
 upstream projects use GPL-3.0 licenses; their sources and licenses remain in
-the build directory. The script checks out pinned upstream revisions.
+the build directory. The script checks out pinned upstream revisions and
+downloads checksum-verified Boost 1.83 headers into the build directory.
 
-On Ubuntu, install Git, Make, a C++ compiler, and Boost headers, then build:
+With Git, Make, g++, curl, tar, xz, and sha256sum available, build locally
+without a system package manager or administrator privileges:
 
 ```sh
-sudo apt-get update
-sudo apt-get install -y git make g++ libboost-dev python3-venv
 git clone https://github.com/ritsu-NGC/xagtdep.git
 cd xagtdep
+bash doc/qsw2026/build_optimizers.sh
+```
+
+For the Python pipeline, also use Python 3 with `venv` and `pip`:
+
+```sh
 python3 -m venv build/optimizer-venv
 . build/optimizer-venv/bin/activate
 python -m pip install qiskit pyzx
-bash doc/qsw2026/build_optimizers.sh
 ```
 
 The script builds `build/optimizers/bin/t-par` and
 `build/optimizers/bin/TOpt` without building the LLVM-based project. Pass a
 different build directory as the first argument if desired. Set `JOBS` to
 change the parallel build count. Existing modified upstream sources are not
-overwritten.
+overwritten. The first build downloads about 94 MB of Boost source; subsequent
+builds reuse it.
 
 ```sh
 python doc/qsw2026/revlib_pipeline.py circuit.real \
