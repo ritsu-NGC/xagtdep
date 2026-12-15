@@ -9,6 +9,7 @@ MCT replacement methods (one output circuit per method):
   fig12  : single dirty ancilla construction g0,g1,g2=g0,g3=g1 (Fig 12). The
            inputs are split in halves; each half is the dirty-ancilla pool of
            the other half's fig9 chain.
+  clean-rtof: exact MCT with a reusable zero-initialized RTOF V-chain.
   chained-experimental: literal fig-1anc-mct-chain with fig-prop2-and recursive
            gates and the fig-rtof two-control base case. This construction is
            NOT an exact MCT under this interpretation; use only for experiments.
@@ -30,7 +31,9 @@ override their default paths under build/optimizers/bin.
 """
 import argparse, os, re, subprocess, sys, tempfile
 from pathlib import Path
+import numpy as np
 from qiskit import QuantumCircuit, transpile
+from qiskit.circuit.library import RCCXGate
 from qiskit.quantum_info import Operator
 
 BASIS = ["h", "t", "tdg", "s", "sdg", "x", "z", "cx"]
@@ -83,7 +86,7 @@ def benchmark_suite(cache):
 def parse_real(path):
     """Returns (variables, gates); gate = (kind, [(var, positive)...])."""
     vars_, gates, body = [], [], False
-    for raw in open(path):
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
         line = raw.split("#")[0].strip()
         if not line:
             continue
@@ -144,6 +147,23 @@ def mct_single_ancilla(qc, ctrls, tgt, anc):
     for _ in range(2):
         mct_chain(qc, A, anc, B)           # g0 / g2: anc ^= AND(A)
         mct_chain(qc, B + [anc], tgt, A)   # g1 / g3: tgt ^= AND(B) & anc
+
+
+def mct_clean_rtof(qc, ctrls, tgt, clean):
+    """MCT using n-2 clean qubits, restored to zero after each gate."""
+    n = len(ctrls)
+    if n < 3:
+        mct_chain(qc, ctrls, tgt, [])
+        return
+    if len(clean) < n - 2:
+        raise ValueError(f"{n} controls require {n - 2} clean ancillas")
+    chain = [(ctrls[0], ctrls[1], clean[0])]
+    chain.extend((ctrls[i], clean[i - 2], clean[i - 1]) for i in range(2, n - 1))
+    for c1, c2, work in chain:
+        qc.rccx(c1, c2, work)
+    qc.ccx(ctrls[-1], clean[n - 3], tgt)
+    for c1, c2, work in reversed(chain):
+        qc.append(RCCXGate().inverse(), [c1, c2, work])
 
 
 def iwz_paper(qc, x, y, target):
@@ -253,7 +273,7 @@ def mct_chained_experimental(qc, ctrls, target, anc):
 
 
 def apply_mct(qc, ctrls, tgt, method, spare):
-    """spare: wires not in ctrls/tgt (all treated as dirty)."""
+    """spare: dedicated clean wires for clean-rtof; otherwise dirty wires."""
     if method == "native" or len(ctrls) < 3:
         if len(ctrls) < 3:
             mct_chain(qc, ctrls, tgt, [])
@@ -263,6 +283,8 @@ def apply_mct(qc, ctrls, tgt, method, spare):
         mct_chain(qc, ctrls, tgt, spare)
     elif method == "fig12":
         mct_single_ancilla(qc, ctrls, tgt, spare[0])
+    elif method == "clean-rtof":
+        mct_clean_rtof(qc, ctrls, tgt, spare)
     elif method == "chained-experimental":
         mct_chained_experimental(qc, ctrls, tgt, spare[0])
     elif method in ("iwz-exact", "iwz-drawn-experimental"):
@@ -274,17 +296,40 @@ def apply_mct(qc, ctrls, tgt, method, spare):
 def extra_wires_needed(gates, nvars, method):
     need = 0
     for kind, lines in gates:
-        k = len(lines) - (1 if kind == "t" else 2 if kind == "f" else 0)
-        used = len(lines) + (1 if kind == "f" else 0)
-        if kind == "f":
-            k += 1  # fredkin's inner MCT has one extra control
+        if kind not in ("t", "f"):
+            continue
+        # A controlled Fredkin decomposes into an MCT with one extra control.
+        k = len(lines) - 1
         free = nvars - len(lines)
         if method == "fig9" and k >= 3:
             need = max(need, k - 2 - free)
+        if method == "clean-rtof" and k >= 3:
+            need = max(need, k - 2)
         if method in ("fig12", "chained-experimental", "iwz-exact",
                       "iwz-drawn-experimental") and k >= 3:
             need = max(need, 1 - free)
     return max(need, 0)
+
+
+def ancilla_counts(path, method):
+    """Return added clean/dirty wires and peak dirty wires borrowed from inputs."""
+    variables, gates = parse_real(path)
+    added = extra_wires_needed(gates, len(variables), method)
+    peak_borrowed = 0
+    for kind, lines in gates:
+        if kind not in ("t", "f") or len(lines) - 1 < 3:
+            continue
+        free = len(variables) - len(lines)
+        if method == "fig9":
+            peak_borrowed = max(peak_borrowed, min(len(lines) - 3, free))
+        elif method in ("fig12", "chained-experimental", "iwz-exact",
+                        "iwz-drawn-experimental"):
+            peak_borrowed = max(peak_borrowed, min(1, free))
+    return {
+        "clean_added": added if method == "clean-rtof" else 0,
+        "dirty_added": added if method != "clean-rtof" else 0,
+        "dirty_borrowed_peak": peak_borrowed,
+    }
 
 
 def real_to_qiskit(path, method):
@@ -298,7 +343,10 @@ def real_to_qiskit(path, method):
         for w in flips:
             qc.x(w)
         wires = [w for w, _ in q]
-        spare = [w for w in range(qc.num_qubits) if w not in wires]
+        if method == "clean-rtof":
+            spare = list(range(len(vars_), qc.num_qubits))
+        else:
+            spare = [w for w in range(qc.num_qubits) if w not in wires]
         if kind == "t":
             apply_mct(qc, wires[:-1], wires[-1], method, spare)
         elif kind == "f":
@@ -445,7 +493,7 @@ def check_optimizer_result(original, optimized, name):
 
 
 def opt_qiskit(qc):
-    return transpile(qc, basis_gates=BASIS, optimization_level=3)
+    return transpile(qc, basis_gates=BASIS, optimization_level=3, seed_transpiler=0)
 
 
 def opt_pyzx(qc):
@@ -518,14 +566,15 @@ def write_latex_table(path, results):
         r"\begin{table}[ht]",
         r"\centering",
         r"\caption{T-counts before and after optimization. TOpt uses TODD with no Hadamard ancillas.}",
-        r"\begin{tabular}{llrrrrrll}",
+        r"\begin{tabular}{llrrrrrrrrll}",
         r"\hline",
-        r"Benchmark & Method & Qubits & Input & Qiskit & PyZX & T-par & T-OPT & Input equiv. \\",
+        r"Benchmark & Method & Qubits & Clean+ & Dirty+ & Borrowed & Input & Qiskit & PyZX & T-par & T-OPT & Input equiv. \\",
         r"\hline",
     ]
     for result in results:
         cells = [result["benchmark"], result["method"], result["qubits"],
-                 result["counts"]["input"]]
+                 result["ancillas"]["clean_added"], result["ancillas"]["dirty_added"],
+                 result["ancillas"]["dirty_borrowed_peak"], result["counts"]["input"]]
         cells.extend(result["counts"][name] for name in OPTIMIZERS)
         cells.append(result["equivalence"])
         lines.append(" & ".join(latex_escape(value) for value in cells) + r" \\")
@@ -533,8 +582,11 @@ def write_latex_table(path, results):
         r"\hline",
         r"\end{tabular}",
         r"\par\smallskip\footnotesize Unavailable: tool not installed; failed: optimizer reported an error.",
+        r"Clean+ and Dirty+ are added qubits; Borrowed is the peak number of input wires outside each gate used as dirty workspace.",
+        r"Added clean qubits must start in $\lvert 0\rangle$ and are restored after each MCT.",
         r"Input equivalence is checked before optimization, only with \texttt{--check} and at most 10 qubits.",
         r"T-par and TOpt outputs are checked only for circuits of at most 6 qubits.",
+        r"Qiskit and PyZX outputs are not independently checked for equivalence by this pipeline.",
         r"\end{table}",
     ])
     with open(path, "w", encoding="utf-8") as output:
@@ -553,7 +605,7 @@ def main():
     ap.add_argument("--latex", help="LaTeX table path (default: OUTDIR/results.tex)")
     ap.add_argument("--methods", default="native,fig9,fig12",
                     help="comma-separated: native, fig9, fig12, chained-experimental, "
-                         "iwz-exact, iwz-drawn-experimental")
+                         "iwz-exact, iwz-drawn-experimental, clean-rtof")
     ap.add_argument("--check", action="store_true",
                     help="verify equivalence to native MCX (<=10 qubits)")
     args = ap.parse_args()
@@ -583,12 +635,21 @@ def main():
         ref = None
         for method in methods:
             qc = real_to_qiskit(path, method)
+            ancillas = ancilla_counts(path, method)
             equivalence = "not checked"
             if args.check and qc.num_qubits <= 10:
                 nat = real_to_qiskit(path, "native")
                 pad = QuantumCircuit(qc.num_qubits)
                 pad.compose(nat, range(nat.num_qubits), inplace=True)
-                ok = Operator(qc).equiv(Operator(pad))
+                if method == "clean-rtof":
+                    columns = 1 << nat.num_qubits
+                    actual = Operator(qc).data[:, :columns]
+                    expected = Operator(pad).data[:, :columns]
+                    overlap = np.vdot(expected, actual)
+                    phase = overlap / abs(overlap) if abs(overlap) > 1e-12 else 0
+                    ok = bool(np.allclose(actual, phase * expected, atol=1e-8))
+                else:
+                    ok = Operator(qc).equiv(Operator(pad))
                 equivalence = "yes" if ok else "no"
                 print(f"[{stem}/{method}] equivalent to native: {ok}")
             base = to_clifford_t(qc)
@@ -605,10 +666,10 @@ def main():
                     table_row[name] = "failed" if isinstance(e, RuntimeError) else "unavailable"
                     row[name] = table_row[name]
                     print(f"[{stem}/{method}/{name}] {table_row[name]}: {e}", file=sys.stderr)
-            print(f"[{stem}/{method}] qubits={qc.num_qubits} T-count: {row}")
+            print(f"[{stem}/{method}] qubits={qc.num_qubits} ancillas={ancillas} T-count: {row}")
             results.append({"benchmark": stem, "method": method,
                             "qubits": qc.num_qubits, "counts": table_row,
-                            "equivalence": equivalence})
+                            "equivalence": equivalence, "ancillas": ancillas})
     latex_path = args.latex or os.path.join(args.outdir, "results.tex")
     write_latex_table(latex_path, results)
     print(f"LaTeX table: {latex_path}")

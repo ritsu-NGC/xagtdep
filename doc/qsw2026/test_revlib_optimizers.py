@@ -108,6 +108,71 @@ class FormatTests(unittest.TestCase):
             pipeline.check_optimizer_result(original, optimized, "optimizer")
 
 
+class CleanRtofTests(unittest.TestCase):
+    def test_clean_chain_matches_mct_and_restores_ancillas(self):
+        import numpy as np
+        for controls in range(3, 6):
+            with self.subTest(controls=controls):
+                n = controls + 1
+                circuit = QuantumCircuit(n + controls - 2)
+                pipeline.mct_clean_rtof(circuit, list(range(controls)), controls,
+                                       list(range(n, circuit.num_qubits)))
+                expected = QuantumCircuit(circuit.num_qubits)
+                expected.mcx(list(range(controls)), controls)
+                columns = 1 << n
+                self.assertTrue(np.allclose(Operator(circuit).data[:, :columns],
+                                            Operator(expected).data[:, :columns]))
+                self.assertEqual(pipeline.t_count(pipeline.to_clifford_t(circuit)),
+                                 8 * (controls - 2) + 7)
+
+    def test_reuses_clean_workspace_across_gates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reuse.real"
+            path.write_text(".variables a b c d e\n.begin\n"
+                            "t5 a b c d e\nt4 e -b c d\n.end\n")
+            circuit = pipeline.real_to_qiskit(path, "clean-rtof")
+            self.assertEqual(circuit.num_qubits, 7)
+            self.assertEqual(pipeline.ancilla_counts(path, "clean-rtof"),
+                             {"clean_added": 2, "dirty_added": 0, "dirty_borrowed_peak": 0})
+            run = subprocess.run(
+                [sys.executable, pipeline.__file__, str(path), "--methods", "clean-rtof",
+                 "--check", "-o", directory], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("equivalent to native: True", run.stdout)
+            self.assertIn("Clean+ & Dirty+ & Borrowed", (Path(directory) / "results.tex").read_text())
+
+    def test_dirty_counts_distinguish_added_and_borrowed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dirty.real"
+            path.write_text(".variables a b c d e\n.begin\nt4 a b c d\n.end\n")
+            self.assertEqual(pipeline.ancilla_counts(path, "iwz-exact"),
+                             {"clean_added": 0, "dirty_added": 0, "dirty_borrowed_peak": 1})
+            path.write_text(".variables a b c d\n.begin\nt4 a b c d\n.end\n")
+            self.assertEqual(pipeline.ancilla_counts(path, "iwz-exact"),
+                             {"clean_added": 0, "dirty_added": 1, "dirty_borrowed_peak": 0})
+
+    def test_controlled_fredkin_and_peres_workspace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "gates.real"
+            path.write_text(".variables a b c d e\n.begin\n"
+                            "f4 a b c d\np3 a b e\n.end\n")
+            for method in ("iwz-exact", "clean-rtof"):
+                with self.subTest(method=method):
+                    circuit = pipeline.real_to_qiskit(path, method)
+                    reference = pipeline.real_to_qiskit(path, "native")
+                    padded = QuantumCircuit(circuit.num_qubits)
+                    padded.compose(reference, range(reference.num_qubits), inplace=True)
+                    if method == "iwz-exact":
+                        self.assertTrue(Operator(circuit).equiv(Operator(padded)))
+                        self.assertEqual(pipeline.ancilla_counts(path, method)["dirty_borrowed_peak"], 1)
+                    else:
+                        import numpy as np
+                        columns = 1 << reference.num_qubits
+                        self.assertTrue(np.allclose(Operator(circuit).data[:, :columns],
+                                                    Operator(padded).data[:, :columns]))
+                        self.assertEqual(pipeline.ancilla_counts(path, method)["clean_added"], 1)
+
+
 def binary_available(name, default):
     return Path(os.environ.get(name, str(pipeline.OPTIMIZER_BIN_DIR / default))).is_file()
 

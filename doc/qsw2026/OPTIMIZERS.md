@@ -39,7 +39,7 @@ To run the 19 selected RevLib benchmarks:
 
 ```sh
 python doc/qsw2026/revlib_pipeline.py --benchmark-suite \
-  --methods iwz-exact --check -o results
+  --methods iwz-exact,clean-rtof --check -o results
 ```
 
 On first use this clones [Real2QASM's RevLib mirror](https://github.com/elsa-lab/Real2QASM)
@@ -57,6 +57,28 @@ The suite covers `3_17_13`, `4_49_16`, `4gt10-v1_81`, `4mod5-v1_22`,
 All wires, including RevLib constant inputs, are treated as unknown
 inputs. Use explicit `.real` paths instead of `--benchmark-suite` for other
 benchmarks.
+
+`clean-rtof` adds a reusable pool of zero-initialized ancillas (at most
+`controls - 2` for an MCT) and uses an RTOF compute/uncompute chain. The
+`iwz-exact` method adds at most one dirty qubit when no input wire can be
+borrowed; it reuses available inputs as dirty workspace, including controls
+inside its subcircuits. The table reports added clean and dirty qubits and the
+peak number of input wires outside each top-level gate borrowed as dirty
+workspace; controls used internally as workspace are not counted. Additional input
+wires marked constant by RevLib are still treated as unknown, not clean.
+For clean ancillas, `--check` compares only the subspace where those added
+qubits start at zero and verifies that they return to zero.
+
+For larger inner F gates, `iwz-exact` uses a different, exact relative-phase
+construction rather than the paper's unverified recursive figure. It therefore
+does not establish the performance of that literal figure.
+
+The [comparison table](revlib-comparison.tex) contains results for both methods
+on all 19 inputs. It was generated with Qiskit 2.6.2, PyZX 0.10.8, NumPy 2.5.5,
+and the optimizer revisions pinned by the build script. All 38 inputs passed
+the pre-optimization equivalence check. Separately, each of the 152 optimized
+circuits was compared to its input on one deterministic random full-register
+state (seed 2026); all passed. This spot check is not a proof of equivalence.
 
 The pipeline writes optimized QASM files and `results/results.tex`. The
 optimizers independently receive each unoptimized Clifford+T circuit, not each
@@ -81,7 +103,8 @@ Added ancillas or postselection in output are rejected. TOpt can fail on
 some inputs, including empty circuits; such failures are reported.
 
 Both adapters check equivalence up to global phase for circuits with at most
-six qubits; larger outputs are **not verified**. The `--check` option separately
+six qubits; the pipeline does not check larger outputs. Qiskit and PyZX outputs
+are not independently checked by the pipeline. The `--check` option separately
 compares the pre-optimization circuit with the original on at most ten qubits.
 Experimental decompositions can change the input circuit's meaning.
 
