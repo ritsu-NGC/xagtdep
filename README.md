@@ -61,6 +61,9 @@ See [LLVM_INTEGRATION.md](LLVM_INTEGRATION.md) for comprehensive documentation o
 - Integration examples
 - Troubleshooting
 
+For the RevLib circuit pipeline and its T-par and TOpt builds, see
+[doc/qsw2026/OPTIMIZERS.md](doc/qsw2026/OPTIMIZERS.md).
+
 ### AIG benchmark flow (EPFL/ABC)
 
 ```cpp

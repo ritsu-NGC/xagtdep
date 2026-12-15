@@ -24,15 +24,16 @@ a valid relative-phase MCT, but not the paper's fig-prop2-and recursion.
 Usage:
   python revlib_pipeline.py bench.real --methods chained-experimental --check
   # Writes a LaTeX T-count table to out/results.tex; override with --latex.
-Environment (external tools, optional; a stage is skipped if not found):
-  TPAR_BIN   path to Amy's t-par binary             (default: t-par)
-  TOPT_CMD   command template for T-OPT, {in} {out} (default: feynopt -O3 {in})
+Build optimizers with doc/qsw2026/build_optimizers.sh. TPAR_BIN and TOPT_BIN
+override their default paths under build/optimizers/bin.
 """
-import argparse, os, re, shlex, subprocess, sys, tempfile
+import argparse, os, re, subprocess, sys, tempfile
+from pathlib import Path
 from qiskit import QuantumCircuit, transpile
 from qiskit.quantum_info import Operator
 
 BASIS = ["h", "t", "tdg", "s", "sdg", "x", "z", "cx"]
+OPTIMIZER_BIN_DIR = Path(__file__).resolve().parents[2] / "build" / "optimizers" / "bin"
 
 
 # ---------------------------------------------------------------- RevLib ---
@@ -299,29 +300,107 @@ def from_dotqc(text, nq):
     m = {"H": "h", "T": "t", "T*": "tdg", "P": "s", "P*": "sdg", "X": "x", "Z": "z"}
     qc = QuantumCircuit(nq)
     body = False
+    ended = False
+    declarations = {}
+    expected = [f"q{i}" for i in range(nq)]
     for line in text.splitlines():
-        line = line.strip()
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if not body and not ended and line.startswith("."):
+            key, *names = line.split()
+            if key in declarations:
+                raise ValueError(f"duplicate .qc declaration: {key}")
+            declarations[key] = names
+            continue
         if line.upper() == "BEGIN":
+            if body or ended or declarations.get(".v") != expected or declarations.get(".i") != expected or declarations.get(".o") != expected:
+                raise ValueError("invalid .qc input/output declarations")
             body = True
         elif line.upper() == "END":
+            if not body:
+                raise ValueError("unexpected END in .qc output")
             body = False
-        elif body and line and not line.startswith("#"):
+            ended = True
+        elif body:
             g, *w = line.split()
-            w = [int(x.lstrip("q")) for x in w]
+            if any(name not in expected for name in w):
+                raise ValueError(f"unknown .qc wire: {line}")
+            w = [int(x[1:]) for x in w]
             if g in ("tof", "cnot") and len(w) == 2:
                 qc.cx(*w)
             elif g in ("tof", "X") and len(w) == 1:
                 qc.x(*w)
-            elif g in m:
-                getattr(qc, m[g])(*w)
             elif g == "Z" and len(w) == 3:
                 qc.ccz(*w)
+            elif g == "Z" and len(w) == 2:
+                qc.cz(*w)
+            elif g == "Y" and len(w) == 1:
+                qc.y(*w)
+            elif g in m and len(w) == 1:
+                getattr(qc, m[g])(*w)
             else:
                 raise ValueError(f"unsupported .qc gate: {line}")
+        else:
+            raise ValueError(f"unexpected .qc output: {line}")
+    if not ended:
+        raise ValueError("missing BEGIN/END in .qc output")
+    return qc
+
+
+def to_tfc(qc):
+    """TOpt's .tfc accepts the same gate names but all wires are data inputs."""
+    if qc.num_qubits > 100:
+        raise RuntimeError("TOpt's .tfc reader supports at most 100 qubits")
+    text = to_dotqc(qc)
+    if any(len(line) >= 999 for line in text.splitlines()):
+        raise RuntimeError("TOpt's .tfc reader supports lines shorter than 999 characters")
+    return text
+
+
+def from_topt_sqc(text, nq):
+    """Read TOpt's output section; SQC gate indices are one-based, target first."""
+    if text.count("Output circuit:") != 1 or text.count("Input operator distribution:") != 1:
+        raise ValueError("TOpt output is missing circuit sections")
+    section = text.split("Output circuit:", 1)[1].split("Input operator distribution:", 1)[0]
+    lines = [line.strip() for line in section.splitlines() if line.strip()]
+    if len(lines) < 5:
+        raise ValueError("incomplete TOpt SQC header")
+    header = {}
+    for line, key in zip(lines[:5], ("n", "n_x", "n_y", "n_z", "m")):
+        parts = line.split()
+        if len(parts) != 2 or parts[0] != key or not parts[1].isdigit():
+            raise ValueError(f"invalid TOpt SQC header: {line}")
+        header[key] = int(parts[1])
+    if (header["n"], header["n_x"], header["n_y"], header["n_z"]) != (nq, nq, 0, 0):
+        raise ValueError("TOpt changed the data wires or introduced ancillas")
+    if len(lines) - 5 > header["m"]:
+        raise ValueError("TOpt output exceeds its declared gate capacity")
+    qc = QuantumCircuit(nq)
+    one = {"H": "h", "T": "t", "T'": "tdg", "S": "s", "S'": "sdg",
+           "X": "x", "Y": "y", "Z": "z", "I": "id"}
+    for line in lines[5:]:
+        gate, *args = line.split()
+        if not all(arg.isdigit() and 1 <= int(arg) <= nq for arg in args):
+            raise ValueError(f"invalid TOpt gate arguments: {line}")
+        wires = [int(arg) - 1 for arg in args]
+        if gate in one and len(wires) == 1:
+            getattr(qc, one[gate])(wires[0])
+        elif gate == "CNOT" and len(wires) == 2 and wires[0] != wires[1]:
+            qc.cx(wires[1], wires[0])
+        else:
+            raise ValueError(f"unsupported TOpt output gate: {line}")
     return qc
 
 
 # ---------------------------------------------------------- optimizers ---
+def check_optimizer_result(original, optimized, name):
+    """Reject incorrect small results; exhaustive unitary checking is exponential."""
+    if original.num_qubits <= 6 and not Operator(original).equiv(Operator(optimized)):
+        raise RuntimeError(f"{name} produced a circuit that is not equivalent to its input")
+    return optimized
+
+
 def opt_qiskit(qc):
     return transpile(qc, basis_gates=BASIS, optimization_level=3)
 
@@ -335,28 +414,47 @@ def opt_pyzx(qc):
     return transpile(out, basis_gates=BASIS, optimization_level=0)
 
 
-def run_dotqc_tool(cmd_args, qc, stdin=False):
-    text = to_dotqc(qc)
-    with tempfile.TemporaryDirectory() as d:
-        src = os.path.join(d, "in.qc")
-        open(src, "w").write(text)
-        if stdin:
-            res = subprocess.run(cmd_args, stdin=open(src), capture_output=True, text=True)
-        else:
-            res = subprocess.run([a.replace("{in}", src) for a in cmd_args],
-                                 capture_output=True, text=True)
-    if res.returncode:
-        raise RuntimeError(res.stderr or res.stdout)
-    return from_dotqc(res.stdout, qc.num_qubits)
-
-
 def opt_tpar(qc):
-    return run_dotqc_tool([os.environ.get("TPAR_BIN", "t-par")], qc, stdin=True)
+    binary = os.environ.get("TPAR_BIN", str(OPTIMIZER_BIN_DIR / "t-par"))
+    # Upstream T-par can miscompile X gates. H Z H is exactly X.
+    safe = QuantumCircuit(qc.num_qubits)
+    for inst in qc.data:
+        wires = [qc.find_bit(bit).index for bit in inst.qubits]
+        if inst.operation.name == "x":
+            safe.h(wires[0])
+            safe.z(wires[0])
+            safe.h(wires[0])
+        else:
+            safe.append(inst.operation, wires)
+    result = subprocess.run([binary], input=to_dotqc(safe), capture_output=True, text=True)
+    if result.returncode or "ERROR" in result.stderr:
+        raise RuntimeError(f"T-par failed: {result.stderr or result.stdout}")
+    try:
+        out = to_clifford_t(from_dotqc(result.stdout, qc.num_qubits))
+        return check_optimizer_result(qc, out, "T-par")
+    except ValueError as exc:
+        raise RuntimeError(f"invalid T-par output: {exc}") from exc
 
 
 def opt_topt(qc):
-    cmd = shlex.split(os.environ.get("TOPT_CMD", "feynopt -O3 {in}"))
-    return run_dotqc_tool(cmd, qc)
+    binary = os.environ.get("TOPT_BIN", str(OPTIMIZER_BIN_DIR / "TOpt"))
+    with tempfile.TemporaryDirectory() as directory:
+        src = Path(directory) / "input.tfc"
+        out = Path(directory) / "output.sqc"
+        src.write_text(to_tfc(qc), encoding="utf-8")
+        result = subprocess.run([binary, "circuit", str(src), "-a", "todd",
+                                 "-h", "0", "-o", str(out)],
+                                cwd=directory, capture_output=True, text=True)
+        if (result.returncode or not out.is_file()
+                or "Number of LCL errors: 0" not in result.stdout
+                or "Number of unknown gates = 0" not in result.stdout
+                or "Number of unknown qubit labels = 0" not in result.stdout):
+            raise RuntimeError(f"TOpt failed: {result.stderr or result.stdout}")
+        try:
+            optimized = to_clifford_t(from_topt_sqc(out.read_text(encoding="utf-8"), qc.num_qubits))
+            return check_optimizer_result(qc, optimized, "TOpt")
+        except ValueError as exc:
+            raise RuntimeError(f"invalid TOpt output: {exc}") from exc
 
 
 OPTIMIZERS = {"qiskit": opt_qiskit, "pyzx": opt_pyzx, "tpar": opt_tpar, "topt": opt_topt}
@@ -376,7 +474,7 @@ def write_latex_table(path, results):
     lines = [
         r"\begin{table}[ht]",
         r"\centering",
-        r"\caption{T-counts before and after optimization. T-OPT defaults to Feynman \texttt{-O3}.}",
+        r"\caption{T-counts before and after optimization. TOpt uses TODD with no Hadamard ancillas.}",
         r"\begin{tabular}{llrrrrrll}",
         r"\hline",
         r"Benchmark & Method & Qubits & Input & Qiskit & PyZX & T-par & T-OPT & Input equiv. \\",
@@ -393,6 +491,7 @@ def write_latex_table(path, results):
         r"\end{tabular}",
         r"\par\smallskip\footnotesize Unavailable: tool not installed; failed: optimizer reported an error.",
         r"Input equivalence is checked before optimization, only with \texttt{--check} and at most 10 qubits.",
+        r"T-par and TOpt outputs are checked only for circuits of at most 6 qubits.",
         r"\end{table}",
     ])
     with open(path, "w", encoding="utf-8") as output:
@@ -447,8 +546,9 @@ def main():
                     row[name] = t_count(res)
                     table_row[name] = row[name]
                 except (FileNotFoundError, RuntimeError, ImportError) as e:
-                    row[name] = f"skipped ({str(e).splitlines()[0][:40] if str(e) else type(e).__name__})"
                     table_row[name] = "failed" if isinstance(e, RuntimeError) else "unavailable"
+                    row[name] = table_row[name]
+                    print(f"[{stem}/{method}/{name}] {table_row[name]}: {e}", file=sys.stderr)
             print(f"[{stem}/{method}] qubits={qc.num_qubits} T-count: {row}")
             results.append({"benchmark": stem, "method": method,
                             "qubits": qc.num_qubits, "counts": table_row,
