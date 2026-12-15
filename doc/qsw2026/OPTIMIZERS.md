@@ -35,6 +35,29 @@ python doc/qsw2026/revlib_pipeline.py circuit.real \
   --methods fig9,fig12,iwz-exact --check -o results
 ```
 
+To run the 20 selected RevLib benchmarks:
+
+```sh
+python doc/qsw2026/revlib_pipeline.py --benchmark-suite \
+  --methods iwz-exact --check -o results
+```
+
+On first use this clones [Real2QASM's RevLib mirror](https://github.com/elsa-lab/Real2QASM)
+at commit `69076153a637cb9a9f5044db6179817208c834f6` into
+`build/revlib-benchmarks`, including its `LICENSE`; review and follow those
+terms. Subsequent runs reuse the checkout and verify its revision and the
+selected files. A modified or incomplete checkout produces an error; it is not
+overwritten. Set `--benchmark-cache PATH` to use a different checkout.
+The benchmark files themselves are not checked into xagtdep.
+
+The suite covers `3_17_13`, `4_49_16`, `4gt10-v1_81`, `4mod5-v1_22`,
+`4mod7-v0_94`, `alu-v0_26`, `decod24-v0_38`, `ham3_102`, `ham7_104`,
+`hwb4_52`, `hwb5_55`, `hwb6_58`, `mini-alu_167`, `mod5adder_127`,
+`rd32-v0_66`, `rd53_138`, `sym6_145`, `majority_239`, `mod8-10_177`, and
+`xor5_254`. All wires, including RevLib constant inputs, are treated as unknown
+inputs. Use explicit `.real` paths instead of `--benchmark-suite` for other
+benchmarks.
+
 The pipeline writes optimized QASM files and `results/results.tex`. The
 optimizers independently receive each unoptimized Clifford+T circuit, not each
 other's output. A missing executable is reported as unavailable; a nonzero

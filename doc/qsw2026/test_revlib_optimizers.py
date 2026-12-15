@@ -5,11 +5,64 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import Operator
 
 import revlib_pipeline as pipeline
+
+
+class BenchmarkSuiteTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        root = Path(self.temporary.name)
+        self.source = root / "source"
+        self.source.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.source)], check=True)
+        (self.source / "LICENSE").write_text("Example license\n")
+        (self.source / "source").mkdir()
+        for name in pipeline.BENCHMARK_NAMES:
+            (self.source / "source" / f"{name}.real").write_text(
+                ".variables a b\n.begin\nt2 a b\n.end\n")
+        subprocess.run(["git", "-C", str(self.source), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(self.source), "-c", "user.name=Test",
+                        "-c", "user.email=test@example.com", "commit", "-qm", "fixtures"],
+                       check=True)
+        self.revision = subprocess.check_output(
+            ["git", "-C", str(self.source), "rev-parse", "HEAD"], text=True).strip()
+        self.cache = root / "cache"
+        self.repo_patch = patch.object(pipeline, "BENCHMARK_REPO", str(self.source))
+        self.rev_patch = patch.object(pipeline, "BENCHMARK_REVISION", self.revision)
+        self.repo_patch.start()
+        self.rev_patch.start()
+        self.addCleanup(self.repo_patch.stop)
+        self.addCleanup(self.rev_patch.stop)
+
+    def test_first_clone_and_offline_reuse(self):
+        first = pipeline.benchmark_suite(self.cache)
+        self.assertEqual(len(first), 20)
+        self.assertTrue((self.cache / "LICENSE").is_file())
+        with patch.object(pipeline, "BENCHMARK_REPO", "/nonexistent"):
+            self.assertEqual(first, pipeline.benchmark_suite(self.cache))
+
+    def test_missing_or_modified_files_are_rejected(self):
+        files = pipeline.benchmark_suite(self.cache)
+        files[0].write_text("modified\n")
+        with self.assertRaisesRegex(ValueError, "modified"):
+            pipeline.benchmark_suite(self.cache)
+        files[0].unlink()
+        with self.assertRaisesRegex(ValueError, "missing"):
+            pipeline.benchmark_suite(self.cache)
+
+    def test_non_checkout_directory_is_not_overwritten(self):
+        self.cache.mkdir()
+        sentinel = self.cache / "keep"
+        sentinel.write_text("untouched")
+        with self.assertRaises(subprocess.CalledProcessError):
+            pipeline.benchmark_suite(self.cache)
+        self.assertEqual(sentinel.read_text(), "untouched")
 
 
 class FormatTests(unittest.TestCase):

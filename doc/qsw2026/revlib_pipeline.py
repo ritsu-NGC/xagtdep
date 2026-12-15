@@ -23,6 +23,7 @@ a valid relative-phase MCT, but not the paper's fig-prop2-and recursion.
 
 Usage:
   python revlib_pipeline.py bench.real --methods chained-experimental --check
+  python revlib_pipeline.py --benchmark-suite --methods iwz-exact --check
   # Writes a LaTeX T-count table to out/results.tex; override with --latex.
 Build optimizers with doc/qsw2026/build_optimizers.sh. TPAR_BIN and TOPT_BIN
 override their default paths under build/optimizers/bin.
@@ -33,7 +34,49 @@ from qiskit import QuantumCircuit, transpile
 from qiskit.quantum_info import Operator
 
 BASIS = ["h", "t", "tdg", "s", "sdg", "x", "z", "cx"]
-OPTIMIZER_BIN_DIR = Path(__file__).resolve().parents[2] / "build" / "optimizers" / "bin"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+OPTIMIZER_BIN_DIR = REPO_ROOT / "build" / "optimizers" / "bin"
+BENCHMARK_REPO = "https://github.com/elsa-lab/Real2QASM.git"
+BENCHMARK_REVISION = "69076153a637cb9a9f5044db6179817208c834f6"
+BENCHMARK_NAMES = (
+    "3_17_13", "4_49_16", "4gt10-v1_81", "4mod5-v1_22", "4mod7-v0_94",
+    "alu-v0_26", "decod24-v0_38", "ham3_102", "ham7_104", "hwb4_52",
+    "hwb5_55", "hwb6_58", "mini-alu_167", "mod5adder_127", "rd32-v0_66",
+    "rd53_138", "sym6_145", "majority_239", "mod8-10_177", "xor5_254",
+)
+
+
+def benchmark_suite(cache):
+    """Clone the pinned mirror once and return the selected benchmark paths."""
+    cache = Path(cache).resolve()
+    if not cache.exists():
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Cloning RevLib benchmark mirror into {cache}", file=sys.stderr)
+        with tempfile.TemporaryDirectory(dir=cache.parent, prefix=".revlib-clone-") as tmp:
+            checkout = Path(tmp) / "mirror"
+            subprocess.run(["git", "clone", "--quiet", "--no-checkout",
+                            BENCHMARK_REPO, str(checkout)], check=True)
+            subprocess.run(["git", "-C", str(checkout), "checkout", "--quiet",
+                            "--detach", BENCHMARK_REVISION], check=True)
+            checkout.rename(cache)
+    if not cache.is_dir():
+        raise ValueError(f"benchmark cache is not a directory: {cache}")
+    git = ["git", "-C", str(cache)]
+    top = subprocess.run(git + ["rev-parse", "--show-toplevel"], check=True,
+                         capture_output=True, text=True).stdout.strip()
+    revision = subprocess.run(git + ["rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    if Path(top).resolve() != cache or revision != BENCHMARK_REVISION:
+        raise ValueError(f"benchmark cache is not the pinned mirror checkout: {cache}")
+    relative_paths = ["LICENSE"] + [f"source/{name}.real" for name in BENCHMARK_NAMES]
+    missing = [path for path in relative_paths if not (cache / path).is_file()]
+    if missing:
+        raise ValueError(f"benchmark cache is missing files: {', '.join(missing)}")
+    changes = subprocess.run(git + ["status", "--porcelain", "--", *relative_paths],
+                             check=True, capture_output=True, text=True).stdout
+    if changes:
+        raise ValueError(f"benchmark cache has modified or untracked suite files:\n{changes}")
+    return [cache / path for path in relative_paths[1:]]
 
 
 # ---------------------------------------------------------------- RevLib ---
@@ -501,7 +544,11 @@ def write_latex_table(path, results):
 # ------------------------------------------------------------------ main ---
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("files", nargs="+")
+    ap.add_argument("files", nargs="*")
+    ap.add_argument("--benchmark-suite", action="store_true",
+                    help="run the 20 selected RevLib benchmarks (clones on first use)")
+    ap.add_argument("--benchmark-cache", type=Path, default=REPO_ROOT / "build" / "revlib-benchmarks",
+                    help="location of the pinned benchmark mirror checkout")
     ap.add_argument("-o", "--outdir", default="out")
     ap.add_argument("--latex", help="LaTeX table path (default: OUTDIR/results.tex)")
     ap.add_argument("--methods", default="native,fig9,fig12",
@@ -510,6 +557,15 @@ def main():
     ap.add_argument("--check", action="store_true",
                     help="verify equivalence to native MCX (<=10 qubits)")
     args = ap.parse_args()
+    if args.benchmark_suite and args.files:
+        ap.error("use --benchmark-suite or explicit .real files, not both")
+    if not args.benchmark_suite and not args.files:
+        ap.error("provide .real files or --benchmark-suite")
+    if args.benchmark_suite:
+        try:
+            args.files = benchmark_suite(args.benchmark_cache)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            ap.exit(1, f"error preparing benchmark suite: {exc}\n")
     methods = args.methods.split(",")
     if "chained-experimental" in methods:
         print("WARNING: chained-experimental is not an exact MCT under the "
