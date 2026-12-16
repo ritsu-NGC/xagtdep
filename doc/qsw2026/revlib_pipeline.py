@@ -47,9 +47,10 @@ BENCHMARK_NAMES = (
     "hwb5_55", "hwb6_58", "mini-alu_167", "mod5adder_127", "rd32-v0_66",
     "rd53_138", "sym6_145", "majority_239", "mod8-10_177",
 )
+LARGE_MCT_BENCHMARK_NAMES = ("sqn_258", "sqrt8_260", "root_255", "cycle10_2_110")
 
 
-def benchmark_suite(cache):
+def benchmark_suite(cache, names=BENCHMARK_NAMES):
     """Clone the pinned mirror once and return the selected benchmark paths."""
     cache = Path(cache).resolve()
     if not cache.exists():
@@ -71,7 +72,7 @@ def benchmark_suite(cache):
                               capture_output=True, text=True).stdout.strip()
     if Path(top).resolve() != cache or revision != BENCHMARK_REVISION:
         raise ValueError(f"benchmark cache is not the pinned mirror checkout: {cache}")
-    relative_paths = ["LICENSE"] + [f"source/{name}.real" for name in BENCHMARK_NAMES]
+    relative_paths = ["LICENSE"] + [f"source/{name}.real" for name in names]
     missing = [path for path in relative_paths if not (cache / path).is_file()]
     if missing:
         raise ValueError(f"benchmark cache is missing files: {', '.join(missing)}")
@@ -566,13 +567,13 @@ def write_latex_table(path, results):
         r"\begin{table}[ht]",
         r"\centering",
         r"\caption{T-counts before and after optimization. TOpt uses TODD with no Hadamard ancillas.}",
-        r"\begin{tabular}{llrrrrrrrrll}",
+        r"\begin{tabular}{llrrrrrrrrrll}",
         r"\hline",
-        r"Benchmark & Method & Qubits & Clean+ & Dirty+ & Borrowed & Input & Qiskit & PyZX & T-par & T-OPT & Input equiv. \\",
+        r"Benchmark & Method & Controls & Qubits & Clean+ & Dirty+ & Borrowed & Input & Qiskit & PyZX & T-par & T-OPT & Input equiv. \\",
         r"\hline",
     ]
     for result in results:
-        cells = [result["benchmark"], result["method"], result["qubits"],
+        cells = [result["benchmark"], result["method"], result["max_controls"], result["qubits"],
                  result["ancillas"]["clean_added"], result["ancillas"]["dirty_added"],
                  result["ancillas"]["dirty_borrowed_peak"], result["counts"]["input"]]
         cells.extend(result["counts"][name] for name in OPTIMIZERS)
@@ -584,6 +585,7 @@ def write_latex_table(path, results):
         r"\par\smallskip\footnotesize Unavailable: tool not installed; failed: optimizer reported an error.",
         r"Clean+ and Dirty+ are added qubits; Borrowed is the peak number of input wires outside each gate used as dirty workspace.",
         r"Added clean qubits must start in $\lvert 0\rangle$ and are restored after each MCT.",
+        r"Controls is the maximum control count, including Toffolis within Fredkin and Peres gates.",
         r"Input equivalence is checked before optimization, only with \texttt{--check} and at most 10 qubits.",
         r"T-par and TOpt outputs are checked only for circuits of at most 6 qubits.",
         r"Qiskit and PyZX outputs are not independently checked for equivalence by this pipeline.",
@@ -597,8 +599,11 @@ def write_latex_table(path, results):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("files", nargs="*")
-    ap.add_argument("--benchmark-suite", action="store_true",
+    suites = ap.add_mutually_exclusive_group()
+    suites.add_argument("--benchmark-suite", action="store_true",
                     help="run the 19 selected RevLib benchmarks (clones on first use)")
+    suites.add_argument("--large-mct-suite", action="store_true",
+                        help="run four RevLib benchmarks with 6 to 10 MCT controls")
     ap.add_argument("--benchmark-cache", type=Path, default=REPO_ROOT / "build" / "revlib-benchmarks",
                     help="location of the pinned benchmark mirror checkout")
     ap.add_argument("-o", "--outdir", default="out")
@@ -609,13 +614,14 @@ def main():
     ap.add_argument("--check", action="store_true",
                     help="verify equivalence to native MCX (<=10 qubits)")
     args = ap.parse_args()
-    if args.benchmark_suite and args.files:
-        ap.error("use --benchmark-suite or explicit .real files, not both")
-    if not args.benchmark_suite and not args.files:
-        ap.error("provide .real files or --benchmark-suite")
-    if args.benchmark_suite:
+    if (args.benchmark_suite or args.large_mct_suite) and args.files:
+        ap.error("use a benchmark suite or explicit .real files, not both")
+    if not (args.benchmark_suite or args.large_mct_suite or args.files):
+        ap.error("provide .real files or select a benchmark suite")
+    if args.benchmark_suite or args.large_mct_suite:
         try:
-            args.files = benchmark_suite(args.benchmark_cache)
+            names = LARGE_MCT_BENCHMARK_NAMES if args.large_mct_suite else BENCHMARK_NAMES
+            args.files = benchmark_suite(args.benchmark_cache, names)
         except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             ap.exit(1, f"error preparing benchmark suite: {exc}\n")
     methods = args.methods.split(",")
@@ -632,6 +638,10 @@ def main():
     results = []
     for path in args.files:
         stem = os.path.splitext(os.path.basename(path))[0]
+        _, gates = parse_real(path)
+        max_controls = max((2 if kind == "p" else len(lines) - 1
+                            for kind, lines in gates if kind in ("t", "f", "p")),
+                           default=0)
         ref = None
         for method in methods:
             qc = real_to_qiskit(path, method)
@@ -668,7 +678,7 @@ def main():
                     print(f"[{stem}/{method}/{name}] {table_row[name]}: {e}", file=sys.stderr)
             print(f"[{stem}/{method}] qubits={qc.num_qubits} ancillas={ancillas} T-count: {row}")
             results.append({"benchmark": stem, "method": method,
-                            "qubits": qc.num_qubits, "counts": table_row,
+                            "max_controls": max_controls, "qubits": qc.num_qubits, "counts": table_row,
                             "equivalence": equivalence, "ancillas": ancillas})
     latex_path = args.latex or os.path.join(args.outdir, "results.tex")
     write_latex_table(latex_path, results)

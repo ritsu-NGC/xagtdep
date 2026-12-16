@@ -42,6 +42,23 @@ python doc/qsw2026/revlib_pipeline.py --benchmark-suite \
   --methods fig10,fig12,clean-rtof --check -o results
 ```
 
+For wider MCTs, run the separate four-circuit suite:
+
+```sh
+python doc/qsw2026/revlib_pipeline.py --large-mct-suite --check -o results-large
+```
+
+It selects `sqn_258`, `sqrt8_260`, `root_255`, and `cycle10_2_110`,
+with maximum control counts of 6, 7, 8, and 10 respectively. The same pinned
+mirror and cache-integrity checks apply. The
+[large-MCT comparison](revlib-large-mct-comparison.tex) reports a T-par
+failure on `sqrt8_260` / `fig10`: the executable reported heap corruption
+and failed again when retried. Other optimizer calls returned results.
+Only one of these 12 input circuits was small enough for exhaustive
+pre-optimization checking; none of their optimized outputs were exhaustively
+checked by the pipeline. The test suite also spot-checks an isolated
+10-control MCT on a random state for all three decompositions.
+
 On first use this clones [Real2QASM's RevLib mirror](https://github.com/elsa-lab/Real2QASM)
 at commit `69076153a637cb9a9f5044db6179817208c834f6` into
 `build/revlib-benchmarks`, including its `LICENSE`; review and follow those
@@ -73,6 +90,9 @@ inside its subcircuits. The table reports added clean and dirty qubits and the
 peak number of input wires outside each top-level gate borrowed as dirty
 workspace; controls used internally as workspace are not counted. Additional input
 wires marked constant by RevLib are still treated as unknown, not clean.
+The Controls column reports the greatest number of controls on any MCT, or
+on the Toffoli produced when decomposing a Fredkin or Peres gate. Ancilla
+counts are peak allocations reused across gates, not sums across MCTs.
 For clean ancillas, `--check` compares only the subspace where those added
 qubits start at zero and verifies that they return to zero.
 

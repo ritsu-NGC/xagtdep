@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from qiskit import QuantumCircuit
-from qiskit.quantum_info import Operator
+from qiskit.quantum_info import Operator, Statevector
 
 import revlib_pipeline as pipeline
 
@@ -23,7 +23,7 @@ class BenchmarkSuiteTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.source)], check=True)
         (self.source / "LICENSE").write_text("Example license\n")
         (self.source / "source").mkdir()
-        for name in pipeline.BENCHMARK_NAMES:
+        for name in pipeline.BENCHMARK_NAMES + pipeline.LARGE_MCT_BENCHMARK_NAMES:
             (self.source / "source" / f"{name}.real").write_text(
                 ".variables a b\n.begin\nt2 a b\n.end\n")
         subprocess.run(["git", "-C", str(self.source), "add", "."], check=True)
@@ -55,6 +55,13 @@ class BenchmarkSuiteTests(unittest.TestCase):
         files[0].unlink()
         with self.assertRaisesRegex(ValueError, "missing"):
             pipeline.benchmark_suite(self.cache)
+
+    def test_large_suite_selection_and_cache_integrity(self):
+        files = pipeline.benchmark_suite(self.cache, pipeline.LARGE_MCT_BENCHMARK_NAMES)
+        self.assertEqual([path.stem for path in files], list(pipeline.LARGE_MCT_BENCHMARK_NAMES))
+        files[0].write_text("modified\n")
+        with self.assertRaisesRegex(ValueError, "modified"):
+            pipeline.benchmark_suite(self.cache, pipeline.LARGE_MCT_BENCHMARK_NAMES)
 
     def test_non_checkout_directory_is_not_overwritten(self):
         self.cache.mkdir()
@@ -205,6 +212,27 @@ class DirtyMctTests(unittest.TestCase):
             self.assertTrue(Operator(pipeline.real_to_qiskit(path, "fig9")).equiv(
                 Operator(pipeline.real_to_qiskit(path, "fig10"))))
 
+    def test_ten_control_mct_on_random_state(self):
+        import numpy as np
+        rng = np.random.default_rng(2026)
+        controls = 10
+        for method in ("fig10", "fig12", "clean-rtof"):
+            with self.subTest(method=method):
+                extra = 1 if method == "fig12" else controls - 2
+                circuit = QuantumCircuit(controls + 1 + extra)
+                pipeline.apply_mct(circuit, list(range(controls)), controls, method,
+                                   list(range(controls + 1, circuit.num_qubits)))
+                count = 1 << circuit.num_qubits
+                active = 1 << (controls + 1) if method == "clean-rtof" else count
+                data = np.zeros(count, dtype=complex)
+                data[:active] = rng.normal(size=active) + 1j * rng.normal(size=active)
+                data /= np.linalg.norm(data)
+                indices = np.arange(count, dtype=np.int64)
+                selected = (indices & ((1 << controls) - 1)) == (1 << controls) - 1
+                indices[selected] ^= 1 << controls
+                self.assertTrue(Statevector(data[indices]).equiv(
+                    Statevector(data).evolve(circuit), atol=1e-8, rtol=1e-8))
+
 
 def binary_available(name, default):
     return Path(os.environ.get(name, str(pipeline.OPTIMIZER_BIN_DIR / default))).is_file()
@@ -259,6 +287,8 @@ class IntegrationTests(unittest.TestCase):
                 self.assertTrue((output / f"example.{method}.tpar.qasm").is_file())
                 self.assertTrue((output / f"example.{method}.topt.qasm").is_file())
             table = (output / "results.tex").read_text()
+            self.assertIn("Controls & Qubits", table)
+            self.assertIn(r"example & fig10 & 3 &", table)
             self.assertNotIn("unavailable", table.split(r"\end{tabular}")[0])
             self.assertNotIn("failed", table.split(r"\end{tabular}")[0])
 
