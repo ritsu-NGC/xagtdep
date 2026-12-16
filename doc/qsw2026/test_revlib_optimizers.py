@@ -73,6 +73,26 @@ class BenchmarkSuiteTests(unittest.TestCase):
 
 
 class FormatTests(unittest.TestCase):
+    def test_pipeline_reports_optimizer_errors_in_table(self):
+        def fail(_):
+            raise RuntimeError("bad_gate & corrupted memory\nsecond line")
+
+        def unavailable(_):
+            raise FileNotFoundError("missing tool")
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "example.real"
+            path.write_text(".variables a b\n.begin\nt2 a b\n.end\n")
+            optimizers = {"qiskit": lambda circuit: circuit, "pyzx": unavailable,
+                          "tpar": fail, "topt": lambda circuit: circuit}
+            with patch.object(pipeline, "OPTIMIZERS", optimizers), \
+                 patch.object(sys, "argv", ["revlib_pipeline.py", str(path),
+                                             "--methods", "fig10", "-o", directory]):
+                pipeline.main()
+            table = (Path(directory) / "results.tex").read_text()
+            self.assertIn(r"unavailable & \textbf{ERROR}\textsuperscript{1} & 0", table)
+            self.assertIn(r"example / fig10 / tpar: bad\_gate \& corrupted memory second line", table)
+
     def test_dotqc_preserves_all_unknown_inputs(self):
         circuit = QuantumCircuit(3)
         circuit.cx(0, 2)

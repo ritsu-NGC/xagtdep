@@ -563,6 +563,7 @@ def latex_escape(value):
 
 def write_latex_table(path, results):
     """Write T-count results; optimizer statuses are not numeric measurements."""
+    errors = []
     lines = [
         r"\begin{table}[ht]",
         r"\centering",
@@ -576,13 +577,32 @@ def write_latex_table(path, results):
         cells = [result["benchmark"], result["method"], result["max_controls"], result["qubits"],
                  result["ancillas"]["clean_added"], result["ancillas"]["dirty_added"],
                  result["ancillas"]["dirty_borrowed_peak"], result["counts"]["input"]]
-        cells.extend(result["counts"][name] for name in OPTIMIZERS)
-        cells.append(result["equivalence"])
-        lines.append(" & ".join(latex_escape(value) for value in cells) + r" \\")
+        cells = [latex_escape(value) for value in cells]
+        for name in OPTIMIZERS:
+            value = result["counts"][name]
+            if value == "failed":
+                errors.append((result["benchmark"], result["method"], name,
+                               result["errors"][name]))
+                cells.append(r"\textbf{ERROR}\textsuperscript{" + str(len(errors)) + "}")
+            else:
+                cells.append(latex_escape(value))
+        cells.append(latex_escape(result["equivalence"]))
+        lines.append(" & ".join(cells) + r" \\")
     lines.extend([
         r"\hline",
         r"\end{tabular}",
-        r"\par\smallskip\footnotesize Unavailable: tool not installed; failed: optimizer reported an error.",
+        r"\par\smallskip\footnotesize Unavailable: tool not installed; ERROR: optimizer failed or produced invalid output.",
+    ])
+    for number, (benchmark, method, name, message) in enumerate(errors, 1):
+        detail = " ".join(message.split())
+        if len(detail) > 240:
+            detail = detail[:237] + "..."
+        lines.append(
+            r"\par\textsuperscript{" + str(number) + "} "
+            + latex_escape(f"{benchmark} / {method} / {name}: {detail}")
+        )
+    lines.extend([
+        r"\par Full error messages are printed to standard error.",
         r"Clean+ and Dirty+ are added qubits; Borrowed is the peak number of input wires outside each gate used as dirty workspace.",
         r"Added clean qubits must start in $\lvert 0\rangle$ and are restored after each MCT.",
         r"Controls is the maximum control count, including Toffolis within Fredkin and Peres gates.",
@@ -663,23 +683,28 @@ def main():
                 equivalence = "yes" if ok else "no"
                 print(f"[{stem}/{method}] equivalent to native: {ok}")
             base = to_clifford_t(qc)
-            open(f"{args.outdir}/{stem}.{method}.qasm", "w").write(qasm2.dumps(base))
+            (Path(args.outdir) / f"{stem}.{method}.qasm").write_text(
+                qasm2.dumps(base), encoding="utf-8")
             row = {"input": t_count(base)}
             table_row = dict(row)
+            errors = {}
             for name, fn in OPTIMIZERS.items():
                 try:
                     res = fn(base)
-                    open(f"{args.outdir}/{stem}.{method}.{name}.qasm", "w").write(qasm2.dumps(res))
+                    (Path(args.outdir) / f"{stem}.{method}.{name}.qasm").write_text(
+                        qasm2.dumps(res), encoding="utf-8")
                     row[name] = t_count(res)
                     table_row[name] = row[name]
                 except (FileNotFoundError, RuntimeError, ImportError) as e:
                     table_row[name] = "failed" if isinstance(e, RuntimeError) else "unavailable"
+                    if table_row[name] == "failed":
+                        errors[name] = str(e)
                     row[name] = table_row[name]
                     print(f"[{stem}/{method}/{name}] {table_row[name]}: {e}", file=sys.stderr)
             print(f"[{stem}/{method}] qubits={qc.num_qubits} ancillas={ancillas} T-count: {row}")
             results.append({"benchmark": stem, "method": method,
                             "max_controls": max_controls, "qubits": qc.num_qubits, "counts": table_row,
-                            "equivalence": equivalence, "ancillas": ancillas})
+                            "equivalence": equivalence, "ancillas": ancillas, "errors": errors})
     latex_path = args.latex or os.path.join(args.outdir, "results.tex")
     write_latex_table(latex_path, results)
     print(f"LaTeX table: {latex_path}")

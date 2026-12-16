@@ -117,7 +117,9 @@ The pipeline writes optimized QASM files and `results/results.tex`. The
 optimizers independently receive each unoptimized Clifford+T circuit, not each
 other's output. A missing executable is reported as unavailable; a nonzero
 exit, reported upstream error, unsupported output, or failed small-circuit
-equivalence check is reported as a failure rather than a T-count.
+equivalence check is marked **ERROR** rather than a T-count. Numbered table
+notes identify each failed configuration and summarize its error; the full
+diagnostic is printed to standard error.
 
 The binary locations can be overridden with `TPAR_BIN` and `TOPT_BIN`. `TOPT_BIN`
 replaces the former `TOPT_CMD` Feynman hook. For
