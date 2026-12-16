@@ -3,12 +3,12 @@
 
 MCT replacement methods (one output circuit per method):
   native : Qiskit's own MCX (baseline)
-  fig9   : dirty-ancilla chain (Fig 9/10 style). Intermediate AND gadgets are
+  fig10  : dirty-ancilla chain (fig9 is a backward-compatible alias). Intermediate AND gadgets are
            relative-phase Toffolis (RTOF, 4 T each) and the gates touching the
            target are exact, so the relative phases cancel.
   fig12  : single dirty ancilla construction g0,g1,g2=g0,g3=g1 (Fig 12). The
            inputs are split in halves; each half is the dirty-ancilla pool of
-           the other half's fig9 chain.
+           the other half's fig10 chain.
   clean-rtof: exact MCT with a reusable zero-initialized RTOF V-chain.
   chained-experimental: literal fig-1anc-mct-chain with fig-prop2-and recursive
            gates and the fig-rtof two-control base case. This construction is
@@ -279,7 +279,7 @@ def apply_mct(qc, ctrls, tgt, method, spare):
             mct_chain(qc, ctrls, tgt, [])
         else:
             qc.mcx(ctrls, tgt)
-    elif method == "fig9":
+    elif method in ("fig9", "fig10"):
         mct_chain(qc, ctrls, tgt, spare)
     elif method == "fig12":
         mct_single_ancilla(qc, ctrls, tgt, spare[0])
@@ -301,7 +301,7 @@ def extra_wires_needed(gates, nvars, method):
         # A controlled Fredkin decomposes into an MCT with one extra control.
         k = len(lines) - 1
         free = nvars - len(lines)
-        if method == "fig9" and k >= 3:
+        if method in ("fig9", "fig10") and k >= 3:
             need = max(need, k - 2 - free)
         if method == "clean-rtof" and k >= 3:
             need = max(need, k - 2)
@@ -320,7 +320,7 @@ def ancilla_counts(path, method):
         if kind not in ("t", "f") or len(lines) - 1 < 3:
             continue
         free = len(variables) - len(lines)
-        if method == "fig9":
+        if method in ("fig9", "fig10"):
             peak_borrowed = max(peak_borrowed, min(len(lines) - 3, free))
         elif method in ("fig12", "chained-experimental", "iwz-exact",
                         "iwz-drawn-experimental"):
@@ -603,8 +603,8 @@ def main():
                     help="location of the pinned benchmark mirror checkout")
     ap.add_argument("-o", "--outdir", default="out")
     ap.add_argument("--latex", help="LaTeX table path (default: OUTDIR/results.tex)")
-    ap.add_argument("--methods", default="native,fig9,fig12",
-                    help="comma-separated: native, fig9, fig12, chained-experimental, "
+    ap.add_argument("--methods", default="fig10,fig12,clean-rtof",
+                    help="comma-separated: native, fig10 (alias fig9), fig12, chained-experimental, "
                          "iwz-exact, iwz-drawn-experimental, clean-rtof")
     ap.add_argument("--check", action="store_true",
                     help="verify equivalence to native MCX (<=10 qubits)")

@@ -173,6 +173,39 @@ class CleanRtofTests(unittest.TestCase):
                         self.assertEqual(pipeline.ancilla_counts(path, method)["clean_added"], 1)
 
 
+class DirtyMctTests(unittest.TestCase):
+    def test_fig10_and_fig12_restore_arbitrary_dirty_workspace(self):
+        for controls in range(3, 6):
+            for method in ("fig10", "fig12"):
+                with self.subTest(controls=controls, method=method):
+                    extra = controls - 2 if method == "fig10" else 1
+                    circuit = QuantumCircuit(controls + 1 + extra)
+                    pipeline.apply_mct(circuit, list(range(controls)), controls, method,
+                                       list(range(controls + 1, circuit.num_qubits)))
+                    expected = QuantumCircuit(circuit.num_qubits)
+                    expected.mcx(list(range(controls)), controls)
+                    self.assertTrue(Operator(circuit).equiv(Operator(expected)))
+                    if method == "fig10":
+                        self.assertEqual(circuit.count_ops().get("ccx", 0), 2)
+                        self.assertEqual(circuit.count_ops().get("rccx", 0),
+                                         4 * controls - 10)
+                        self.assertEqual(pipeline.t_count(pipeline.to_clifford_t(circuit)),
+                                         16 * controls - 26)
+
+    def test_fig9_alias_matches_fig10_and_reuses_workspace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reuse.real"
+            path.write_text(".variables a b c d e\n.begin\n"
+                            "t5 a b c d e\nt4 a b c d\n.end\n")
+            for method in ("fig9", "fig10"):
+                circuit = pipeline.real_to_qiskit(path, method)
+                self.assertEqual(circuit.num_qubits, 7)
+                self.assertEqual(pipeline.ancilla_counts(path, method),
+                                 {"clean_added": 0, "dirty_added": 2, "dirty_borrowed_peak": 1})
+            self.assertTrue(Operator(pipeline.real_to_qiskit(path, "fig9")).equiv(
+                Operator(pipeline.real_to_qiskit(path, "fig10"))))
+
+
 def binary_available(name, default):
     return Path(os.environ.get(name, str(pipeline.OPTIMIZER_BIN_DIR / default))).is_file()
 
@@ -215,14 +248,16 @@ class IntegrationTests(unittest.TestCase):
             source.write_text(".variables a b c d\n.begin\nt4 a -b c d\n.end\n")
             output = root / "results"
             run = subprocess.run(
-                [sys.executable, pipeline.__file__, str(source), "--methods", "iwz-exact",
+                [sys.executable, pipeline.__file__, str(source),
+                 "--methods", "fig10,fig12,clean-rtof",
                  "--check", "-o", str(output)],
                 capture_output=True, text=True, timeout=60,
             )
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertIn("equivalent to native: True", run.stdout)
-            self.assertTrue((output / "example.iwz-exact.tpar.qasm").is_file())
-            self.assertTrue((output / "example.iwz-exact.topt.qasm").is_file())
+            for method in ("fig10", "fig12", "clean-rtof"):
+                self.assertIn(f"[example/{method}] equivalent to native: True", run.stdout)
+                self.assertTrue((output / f"example.{method}.tpar.qasm").is_file())
+                self.assertTrue((output / f"example.{method}.topt.qasm").is_file())
             table = (output / "results.tex").read_text()
             self.assertNotIn("unavailable", table.split(r"\end{tabular}")[0])
             self.assertNotIn("failed", table.split(r"\end{tabular}")[0])

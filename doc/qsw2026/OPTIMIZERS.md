@@ -32,14 +32,14 @@ builds reuse it.
 
 ```sh
 python doc/qsw2026/revlib_pipeline.py circuit.real \
-  --methods fig9,fig12,iwz-exact --check -o results
+  --methods fig10,fig12,clean-rtof --check -o results
 ```
 
 To run the 19 selected RevLib benchmarks:
 
 ```sh
 python doc/qsw2026/revlib_pipeline.py --benchmark-suite \
-  --methods iwz-exact,clean-rtof --check -o results
+  --methods fig10,fig12,clean-rtof --check -o results
 ```
 
 On first use this clones [Real2QASM's RevLib mirror](https://github.com/elsa-lab/Real2QASM)
@@ -58,8 +58,15 @@ All wires, including RevLib constant inputs, are treated as unknown
 inputs. Use explicit `.real` paths instead of `--benchmark-suite` for other
 benchmarks.
 
-`clean-rtof` adds a reusable pool of zero-initialized ancillas (at most
-`controls - 2` for an MCT) and uses an RTOF compute/uncompute chain. The
+`fig10` (also available as `fig9` for compatibility) implements the
+dirty-ancilla chain, with relative-phase Toffolis on its intermediate wires
+and exact Toffolis on the output. `fig12` splits the controls across four
+MCTs, using the other controls as dirty workspace, and decomposes those MCTs
+using the same chain. It needs at most one external dirty workspace wire per
+gate. `clean-rtof` implements `fig-clean-mct-decomp`: it uses RTOFs to
+compute the chain, an exact Toffoli on the output, and inverse RTOFs to
+uncompute. It adds a reusable pool of zero-initialized ancillas (at most
+`controls - 2` for an MCT). The
 `iwz-exact` method adds at most one dirty qubit when no input wire can be
 borrowed; it reuses available inputs as dirty workspace, including controls
 inside its subcircuits. The table reports added clean and dirty qubits and the
@@ -79,6 +86,12 @@ and the optimizer revisions pinned by the build script. All 38 inputs passed
 the pre-optimization equivalence check. Separately, each of the 152 optimized
 circuits was compared to its input on one deterministic random full-register
 state (seed 2026); all passed. This spot check is not a proof of equivalence.
+
+The [three-figure comparison](revlib-figures-comparison.tex) uses `fig10`,
+`fig12`, and `clean-rtof` on all 19 inputs with the same tool versions.
+All 57 pre-optimization circuits passed the equivalence check, and one
+deterministic random full-register state (seed 2026) matched for each of the
+228 optimized circuits. The latter is a spot check, not a proof.
 
 The pipeline writes optimized QASM files and `results/results.tex`. The
 optimizers independently receive each unoptimized Clifford+T circuit, not each
