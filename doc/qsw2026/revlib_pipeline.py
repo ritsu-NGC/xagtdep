@@ -234,6 +234,7 @@ def mct_rp1_paper(qc, ctrls, anc, target):
         rtof_paper(qc, ctrls[0], ctrls[1], target)
         return
     b = ctrls[-1]
+    k = ctrls[0]
     qc.h(anc)
     qc.h(target)
     qc.cx(target, anc)
@@ -241,7 +242,7 @@ def mct_rp1_paper(qc, ctrls, anc, target):
     qc.t(b)
     qc.tdg(anc)
     qc.cx(b, anc)
-    mct_rp1_paper(qc, ctrls[:-1], anc, b)
+    mct_rp1_paper(qc, ctrls[:-1], k, b)
     qc.cx(b, anc)
     qc.tdg(b)
     qc.t(anc)
@@ -269,7 +270,8 @@ def mct_chained_experimental(qc, ctrls, target, anc):
     qc.h(target)
     # Exact MCZ on ctrls and anc; target is borrowed and restored.
     qc.h(anc)
-    mct_single_ancilla(qc, ctrls, anc, target)
+    mct_rp1_paper(qc, ctrls[:-1], b, anc)
+    #mct_single_ancilla(qc, ctrls, anc, target)
     qc.h(anc)
 
 
