@@ -3,46 +3,46 @@
 \caption{T-counts before and after optimization. TOpt uses TODD with no Hadamard ancillas.}
 \begin{tabular}{llrrrrrrrrll}
 \hline
-Benchmark & Method & Qubits & Clean+ & Dirty+ & Borrowed & Input & Qiskit & PyZX & T-par & T-OPT & Input equiv. \\
+Benchmark      & Method     & Qubits & Clean+ & Dirty+ & Borrowed & Input & Qiskit & PyZX & T-par & T-OPT & Input equiv. \\
 \hline
-3\_17\_13 & iwz-exact & 3 & 0 & 0 & 0 & 14 & 12 & 12 & 12 & 12 & yes \\
-3\_17\_13 & clean-rtof & 3 & 0 & 0 & 0 & 14 & 12 & 12 & 12 & 12 & yes \\
-4\_49\_16 & iwz-exact & 5 & 0 & 1 & 0 & 67 & 65 & 63 & 61 & 63 & yes \\
-4\_49\_16 & clean-rtof & 5 & 1 & 0 & 0 & 65 & 57 & 51 & 49 & 51 & yes \\
-4gt10-v1\_81 & iwz-exact & 5 & 0 & 0 & 1 & 39 & 39 & 39 & 39 & 39 & yes \\
-4gt10-v1\_81 & clean-rtof & 6 & 1 & 0 & 0 & 37 & 33 & 32 & 33 & 33 & yes \\
-4mod5-v1\_22 & iwz-exact & 5 & 0 & 0 & 0 & 7 & 7 & 7 & 7 & 7 & yes \\
-4mod5-v1\_22 & clean-rtof & 5 & 0 & 0 & 0 & 7 & 7 & 7 & 7 & 7 & yes \\
-4mod7-v0\_94 & iwz-exact & 5 & 0 & 0 & 1 & 46 & 44 & 38 & 38 & 38 & yes \\
-4mod7-v0\_94 & clean-rtof & 6 & 1 & 0 & 0 & 44 & 38 & 32 & 32 & 36 & yes \\
-alu-v0\_26 & iwz-exact & 5 & 0 & 0 & 1 & 23 & 23 & 23 & 23 & 23 & yes \\
-alu-v0\_26 & clean-rtof & 6 & 1 & 0 & 0 & 22 & 22 & 20 & 20 & 20 & yes \\
-decod24-v0\_38 & iwz-exact & 4 & 0 & 0 & 0 & 21 & 21 & 12 & 15 & 12 & yes \\
-decod24-v0\_38 & clean-rtof & 4 & 0 & 0 & 0 & 21 & 21 & 12 & 15 & 12 & yes \\
-ham3\_102 & iwz-exact & 3 & 0 & 0 & 0 & 7 & 7 & 7 & 7 & 7 & yes \\
-ham3\_102 & clean-rtof & 3 & 0 & 0 & 0 & 7 & 7 & 7 & 7 & 7 & yes \\
-ham7\_104 & iwz-exact & 7 & 0 & 0 & 1 & 85 & 85 & 72 & 81 & 78 & yes \\
-ham7\_104 & clean-rtof & 8 & 1 & 0 & 0 & 81 & 69 & 60 & 61 & 63 & yes \\
-hwb4\_52 & iwz-exact & 4 & 0 & 0 & 0 & 21 & 21 & 20 & 21 & 21 & yes \\
-hwb4\_52 & clean-rtof & 4 & 0 & 0 & 0 & 21 & 21 & 20 & 21 & 21 & yes \\
-hwb5\_55 & iwz-exact & 5 & 0 & 0 & 1 & 115 & 107 & 94 & 95 & 100 & yes \\
-hwb5\_55 & clean-rtof & 6 & 1 & 0 & 0 & 110 & 94 & 79 & 78 & 84 & yes \\
-hwb6\_58 & iwz-exact & 6 & 0 & 0 & 1 & 155 & 147 & 135 & 135 & 137 & yes \\
-hwb6\_58 & clean-rtof & 7 & 1 & 0 & 0 & 151 & 133 & 114 & 125 & 125 & yes \\
-mini-alu\_167 & iwz-exact & 5 & 0 & 1 & 0 & 78 & 78 & 75 & 78 & 72 & yes \\
-mini-alu\_167 & clean-rtof & 5 & 1 & 0 & 0 & 74 & 64 & 55 & 58 & 58 & yes \\
-mod5adder\_127 & iwz-exact & 6 & 0 & 0 & 1 & 214 & 182 & 159 & 138 & 174 & yes \\
-mod5adder\_127 & clean-rtof & 8 & 2 & 0 & 0 & 118 & 102 & 83 & 92 & 89 & yes \\
-rd32-v0\_66 & iwz-exact & 4 & 0 & 0 & 0 & 14 & 14 & 8 & 8 & 8 & yes \\
-rd32-v0\_66 & clean-rtof & 4 & 0 & 0 & 0 & 14 & 14 & 8 & 8 & 8 & yes \\
-rd53\_138 & iwz-exact & 8 & 0 & 0 & 0 & 56 & 44 & 39 & 38 & 40 & yes \\
-rd53\_138 & clean-rtof & 8 & 0 & 0 & 0 & 56 & 44 & 39 & 38 & 40 & yes \\
-sym6\_145 & iwz-exact & 7 & 0 & 0 & 1 & 1935 & 1531 & 1258 & 1011 & 1511 & yes \\
-sym6\_145 & clean-rtof & 10 & 3 & 0 & 0 & 636 & 448 & 334 & 322 & 388 & yes \\
-majority\_239 & iwz-exact & 7 & 0 & 1 & 1 & 286 & 232 & 194 & 164 & 236 & yes \\
-majority\_239 & clean-rtof & 9 & 3 & 0 & 0 & 92 & 76 & 63 & 66 & 70 & yes \\
-mod8-10\_177 & iwz-exact & 6 & 0 & 1 & 1 & 177 & 149 & 129 & 105 & 147 & yes \\
-mod8-10\_177 & clean-rtof & 7 & 2 & 0 & 0 & 82 & 70 & 61 & 62 & 62 & yes \\
+3\_17\_13      & iwz-exact  & 3      & 0      & 0      & 0        & 14    & 12     & 12   & 12    & 12    & yes \\
+3\_17\_13      & clean-rtof & 3      & 0      & 0      & 0        & 14    & 12     & 12   & 12    & 12    & yes \\
+4\_49\_16      & iwz-exact  & 5      & 0      & 1      & 0        & 67    & 65     & 63   & 61    & 63    & yes \\
+4\_49\_16      & clean-rtof & 5      & 1      & 0      & 0        & 65    & 57     & 51   & 49    & 51    & yes \\
+4gt10-v1\_81   & iwz-exact  & 5      & 0      & 0      & 1        & 39    & 39     & 39   & 39    & 39    & yes \\
+4gt10-v1\_81   & clean-rtof & 6      & 1      & 0      & 0        & 37    & 33     & 32   & 33    & 33    & yes \\
+4mod5-v1\_22   & iwz-exact  & 5      & 0      & 0      & 0        & 7     & 7      & 7    & 7     & 7     & yes \\
+4mod5-v1\_22   & clean-rtof & 5      & 0      & 0      & 0        & 7     & 7      & 7    & 7     & 7     & yes \\
+4mod7-v0\_94   & iwz-exact  & 5      & 0      & 0      & 1        & 46    & 44     & 38   & 38    & 38    & yes \\
+4mod7-v0\_94   & clean-rtof & 6      & 1      & 0      & 0        & 44    & 38     & 32   & 32    & 36    & yes \\
+alu-v0\_26     & iwz-exact  & 5      & 0      & 0      & 1        & 23    & 23     & 23   & 23    & 23    & yes \\
+alu-v0\_26     & clean-rtof & 6      & 1      & 0      & 0        & 22    & 22     & 20   & 20    & 20    & yes \\
+decod24-v0\_38 & iwz-exact  & 4      & 0      & 0      & 0        & 21    & 21     & 12   & 15    & 12    & yes \\
+decod24-v0\_38 & clean-rtof & 4      & 0      & 0      & 0        & 21    & 21     & 12   & 15    & 12    & yes \\
+ham3\_102      & iwz-exact  & 3      & 0      & 0      & 0        & 7     & 7      & 7    & 7     & 7     & yes \\
+ham3\_102      & clean-rtof & 3      & 0      & 0      & 0        & 7     & 7      & 7    & 7     & 7     & yes \\
+ham7\_104      & iwz-exact  & 7      & 0      & 0      & 1        & 85    & 85     & 72   & 81    & 78    & yes \\
+ham7\_104      & clean-rtof & 8      & 1      & 0      & 0        & 81    & 69     & 60   & 61    & 63    & yes \\
+hwb4\_52       & iwz-exact  & 4      & 0      & 0      & 0        & 21    & 21     & 20   & 21    & 21    & yes \\
+hwb4\_52       & clean-rtof & 4      & 0      & 0      & 0        & 21    & 21     & 20   & 21    & 21    & yes \\
+hwb5\_55       & iwz-exact  & 5      & 0      & 0      & 1        & 115   & 107    & 94   & 95    & 100   & yes \\
+hwb5\_55       & clean-rtof & 6      & 1      & 0      & 0        & 110   & 94     & 79   & 78    & 84    & yes \\
+hwb6\_58       & iwz-exact  & 6      & 0      & 0      & 1        & 155   & 147    & 135  & 135   & 137   & yes \\
+hwb6\_58       & clean-rtof & 7      & 1      & 0      & 0        & 151   & 133    & 114  & 125   & 125   & yes \\
+mini-alu\_167  & iwz-exact  & 5      & 0      & 1      & 0        & 78    & 78     & 75   & 78    & 72    & yes \\
+mini-alu\_167  & clean-rtof & 5      & 1      & 0      & 0        & 74    & 64     & 55   & 58    & 58    & yes \\
+mod5adder\_127 & iwz-exact  & 6      & 0      & 0      & 1        & 214   & 182    & 159  & 138   & 174   & yes \\
+mod5adder\_127 & clean-rtof & 8      & 2      & 0      & 0        & 118   & 102    & 83   & 92    & 89    & yes \\
+rd32-v0\_66    & iwz-exact  & 4      & 0      & 0      & 0        & 14    & 14     & 8    & 8     & 8     & yes \\
+rd32-v0\_66    & clean-rtof & 4      & 0      & 0      & 0        & 14    & 14     & 8    & 8     & 8     & yes \\
+rd53\_138      & iwz-exact  & 8      & 0      & 0      & 0        & 56    & 44     & 39   & 38    & 40    & yes \\
+rd53\_138      & clean-rtof & 8      & 0      & 0      & 0        & 56    & 44     & 39   & 38    & 40    & yes \\
+sym6\_145      & iwz-exact  & 7      & 0      & 0      & 1        & 1935  & 1531   & 1258 & 1011  & 1511  & yes \\
+sym6\_145      & clean-rtof & 10     & 3      & 0      & 0        & 636   & 448    & 334  & 322   & 388   & yes \\
+majority\_239  & iwz-exact  & 7      & 0      & 1      & 1        & 286   & 232    & 194  & 164   & 236   & yes \\
+majority\_239  & clean-rtof & 9      & 3      & 0      & 0        & 92    & 76     & 63   & 66    & 70    & yes \\
+mod8-10\_177   & iwz-exact  & 6      & 0      & 1      & 1        & 177   & 149    & 129  & 105   & 147   & yes \\
+mod8-10\_177   & clean-rtof & 7      & 2      & 0      & 0        & 82    & 70     & 61   & 62    & 62    & yes \\
 \hline
 \end{tabular}
 \par\smallskip\footnotesize Unavailable: tool not installed; failed: optimizer reported an error.

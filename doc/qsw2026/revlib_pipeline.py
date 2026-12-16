@@ -564,13 +564,13 @@ def latex_escape(value):
 def write_latex_table(path, results):
     """Write T-count results; optimizer statuses are not numeric measurements."""
     errors = []
+    rows = [["Benchmark", "Method", "Controls", "Qubits", "Clean+", "Dirty+",
+             "Borrowed", "Input", "Qiskit", "PyZX", "T-par", "T-OPT", "Input equiv."]]
     lines = [
         r"\begin{table}[ht]",
         r"\centering",
         r"\caption{T-counts before and after optimization. TOpt uses TODD with no Hadamard ancillas.}",
         r"\begin{tabular}{llrrrrrrrrrll}",
-        r"\hline",
-        r"Benchmark & Method & Controls & Qubits & Clean+ & Dirty+ & Borrowed & Input & Qiskit & PyZX & T-par & T-OPT & Input equiv. \\",
         r"\hline",
     ]
     for result in results:
@@ -587,7 +587,14 @@ def write_latex_table(path, results):
             else:
                 cells.append(latex_escape(value))
         cells.append(latex_escape(result["equivalence"]))
-        lines.append(" & ".join(cells) + r" \\")
+        rows.append(cells)
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]) - 1)]
+    for index, row in enumerate(rows):
+        lines.append(" & ".join(
+            [cell.ljust(width) for cell, width in zip(row[:-1], widths)] + [row[-1]]
+        ) + r" \\")
+        if index == 0:
+            lines.append(r"\hline")
     lines.extend([
         r"\hline",
         r"\end{tabular}",

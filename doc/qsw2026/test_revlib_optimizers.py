@@ -1,5 +1,6 @@
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -90,8 +91,12 @@ class FormatTests(unittest.TestCase):
                                              "--methods", "fig10", "-o", directory]):
                 pipeline.main()
             table = (Path(directory) / "results.tex").read_text()
-            self.assertIn(r"unavailable & \textbf{ERROR}\textsuperscript{1} & 0", table)
+            self.assertRegex(table, r"unavailable\s+& \\textbf\{ERROR\}\\textsuperscript\{1\}\s+& 0")
             self.assertIn(r"example / fig10 / tpar: bad\_gate \& corrupted memory second line", table)
+            rows = [line for line in table.splitlines() if line.endswith(r"\\")]
+            self.assertEqual(len(rows), 2)
+            self.assertEqual([m.start() for m in re.finditer(r"(?<!\\)&", rows[0])],
+                             [m.start() for m in re.finditer(r"(?<!\\)&", rows[1])])
 
     def test_dotqc_preserves_all_unknown_inputs(self):
         circuit = QuantumCircuit(3)
@@ -166,7 +171,8 @@ class CleanRtofTests(unittest.TestCase):
                  "--check", "-o", directory], capture_output=True, text=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("equivalent to native: True", run.stdout)
-            self.assertIn("Clean+ & Dirty+ & Borrowed", (Path(directory) / "results.tex").read_text())
+            self.assertRegex((Path(directory) / "results.tex").read_text(),
+                             r"Clean\+\s+& Dirty\+\s+& Borrowed")
 
     def test_dirty_counts_distinguish_added_and_borrowed(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -307,8 +313,8 @@ class IntegrationTests(unittest.TestCase):
                 self.assertTrue((output / f"example.{method}.tpar.qasm").is_file())
                 self.assertTrue((output / f"example.{method}.topt.qasm").is_file())
             table = (output / "results.tex").read_text()
-            self.assertIn("Controls & Qubits", table)
-            self.assertIn(r"example & fig10 & 3 &", table)
+            self.assertRegex(table, r"Controls\s+& Qubits")
+            self.assertRegex(table, r"example\s+& fig10\s+& 3\s+&")
             self.assertNotIn("unavailable", table.split(r"\end{tabular}")[0])
             self.assertNotIn("failed", table.split(r"\end{tabular}")[0])
 
